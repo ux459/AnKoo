@@ -1,5 +1,7 @@
 # License boundaries
 
+[简体中文](LICENSES.zh.md)
+
 The combined AnKoo application is distributed under AGPL-3.0. Independently
 implemented modules may have their own licenses, as identified by their
 directory-level license files and source headers.

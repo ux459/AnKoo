@@ -40,7 +40,7 @@
   <text x="73" y="202" fill="#F2FFF9" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="42" font-weight="700" letter-spacing="-1.4">A little Linux.</text>
   <text x="73" y="253" fill="url(#accent)" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="42" font-weight="700" letter-spacing="-1.4">A lot of possibility.</text>
   <text x="75" y="298" fill="#C1D2C9" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="17">Debian in your pocket, built for Android.</text>
-  <text x="75" y="328" fill="#91A79B" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">为 Android 而生的口袋 Debian Linux</text>
+  <text x="75" y="328" fill="#91A79B" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">A mobile-first, open Linux environment</text>
   <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="600">
     <rect x="74" y="358" width="113" height="30" rx="15" fill="#B8FFE0" fill-opacity=".08" stroke="#B8FFE0" stroke-opacity=".2"/>
     <text x="92" y="378" fill="#C6F8E1">DEBIAN</text>

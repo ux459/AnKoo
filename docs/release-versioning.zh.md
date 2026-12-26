@@ -1,0 +1,47 @@
+# 版本与 APK 发行
+
+[English](release-versioning.md)
+
+## 版本号来源
+
+`app/pubspec.yaml` 是应用版本号的唯一来源。Flutter 将 `version` 解析为：
+
+```text
+MAJOR.MINOR.PATCH[-rc.N]+ANDROID_BUILD
+```
+
+例如，`0.1.1-rc.1+2` 表示应用版本为 `0.1.1-rc.1`，Android
+`versionCode` 为 2。Android 通过 `+` 后面的 build number 判断 APK 能否更新
+已安装的应用，因此每个分发的 APK 都必须递增 build number。即使重新构建同一个
+RC，也不要重复使用 build number。
+
+AnKoo 预计会长期处于允许破坏性变更的 RC 阶段：
+
+- 在项目明确结束 RC 阶段前，`MAJOR.MINOR` 保持 `0.1`。
+- 每次产品迭代递增 `PATCH`；日常开发发行不递增主版本或次版本。
+- 使用 `-rc.N` 标记候选版，从 `rc.1` 开始；同一 patch 再发候选版时递增 `N`。
+- 每次向测试者分发 APK 都递增 `+ANDROID_BUILD`。
+
+例如，`0.1.1-rc.1+2` 后续产品迭代可发布为 `0.1.2-rc.1+3`。如果同一个
+`0.1.2` 候选版需要重新构建，则使用 `0.1.2-rc.2+4`。
+
+当前 `0.1.0+1` 是开发版本，不是 RC 发行标签。不要为了日常 CI Debug APK
+而改版本号；在准备下一个候选版或正式发行版时再更新。
+
+## 发行标题与说明
+
+以仓库中版本控制的文件作为发行信息的标准来源：
+
+- Git tag 由应用版本生成，并添加 `v` 前缀，例如 `v0.1.2-rc.1`。
+- 标题从 tag 生成，例如 `AnKoo v0.1.2-rc.1`。
+- 英文发行说明存放在 `release/notes/v0.1.2-rc.1.md`。
+- 对应的简体中文说明存放在 `release/notes/v0.1.2-rc.1.zh.md`。
+
+可从 [`../release/notes/TEMPLATE.zh.md`](../release/notes/TEMPLATE.zh.md)
+及[英文模板](../release/notes/TEMPLATE.md)开始编写。每个版本的发行说明都应
+可审阅，并与它描述的版本一一对应。后续 Release 工作流应验证 tag 与
+`app/pubspec.yaml` 一致，并使用对应语言的说明生成 GitHub Release 内容；
+环境变量只用于单次手动修正。
+
+当前工作流只生成 Debug APK artifact，不会创建 GitHub Release。公开发行前还需
+配置并验证签名；不要将 CI Debug APK 当作正式发行版。

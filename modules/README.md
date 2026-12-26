@@ -1,5 +1,7 @@
 # Atomic modules
 
+[简体中文](README.zh.md)
+
 AnKoo modules live in directories in this repository. Git branches are release
 and development lines, not module dependency sources.
 

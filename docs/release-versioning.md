@@ -1,6 +1,8 @@
-# Versioning and APK releases · 版本与 APK 发行
+# Versioning and APK releases
 
-## Version source · 版本来源
+[简体中文](release-versioning.zh.md)
+
+## Version source
 
 `app/pubspec.yaml` is the single source of truth for the app version. Flutter
 interprets its `version` value as:
@@ -31,23 +33,26 @@ product iteration. If the same `0.1.2` candidate needs another build, use
 Do not change it just to produce routine CI debug artifacts; update it when
 cutting the next candidate or release.
 
-## Title and description · 标题与描述
+## Release title and notes
 
-Use version-controlled files as the canonical release metadata, not environment
-variables:
+Use version-controlled files as the canonical release metadata:
 
 - Derive the Git tag from the app version, prefixed with `v`, such as
   `v0.1.2-rc.1`.
-- Derive the title from the tag: `AnKoo v0.1.2-rc.1 · RC 候选版`.
-- Write the bilingual description for that exact version in
-  `release/notes/v0.1.2-rc.1.md`. Start from
-  [`../release/notes/TEMPLATE.md`](../release/notes/TEMPLATE.md).
+- Derive the title from the tag: `AnKoo v0.1.2-rc.1`.
+- Keep the English description for that version in
+  `release/notes/v0.1.2-rc.1.md`.
+- Keep its Simplified Chinese translation in
+  `release/notes/v0.1.2-rc.1.zh.md`.
 
-This keeps each published description reviewable and permanently attached to
-the version it describes. A future release workflow should validate that the
-tag matches `app/pubspec.yaml`, use the matching notes file as the GitHub
-Release body, and allow optional environment-variable overrides only for
-one-off manual corrections.
+Start from [`../release/notes/TEMPLATE.md`](../release/notes/TEMPLATE.md) and
+its [Chinese template](../release/notes/TEMPLATE.zh.md). This keeps each
+published description reviewable and permanently attached to the version it
+describes. A future release workflow should validate that the tag matches
+`app/pubspec.yaml`, use the matching notes files for the GitHub Release body,
+and allow optional environment-variable overrides only for one-off manual
+corrections.
 
-当前 workflow 只生成 Debug APK artifact，不会创建 GitHub Release。正式向外
-发布 APK 前，还需要配置并验证发布签名密钥；不要把 CI Debug APK 当作正式发行版。
+The current workflow only creates a debug APK artifact; it does not create a
+GitHub Release. Configure and verify release signing before distributing a
+public release. Do not present a CI debug APK as an official release.

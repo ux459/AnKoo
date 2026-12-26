@@ -20,6 +20,6 @@
   <rect x="1" y="1" width="1198" height="188" rx="25" stroke="#B8FFE0" stroke-opacity=".12" stroke-width="2"/>
   <path d="M72 154h1056" stroke="url(#line)"/>
   <text x="600" y="70" text-anchor="middle" fill="#F2FFF9" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="24" font-weight="700" letter-spacing=".2">Make room for Linux.</text>
-  <text x="600" y="105" text-anchor="middle" fill="#AFC5B8" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="16">给 Linux 多一点空间，也给想法多一种可能。</text>
+  <text x="600" y="105" text-anchor="middle" fill="#AFC5B8" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="16">Room for Linux. Room for ideas.</text>
   <text x="600" y="177" text-anchor="middle" fill="#789184" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" letter-spacing="1.4">BUILT WITH CURIOSITY · UX459</text>
 </svg>
