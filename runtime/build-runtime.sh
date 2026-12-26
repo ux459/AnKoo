@@ -9,13 +9,10 @@ DEBS="$WORK/termux-debs"
 TERMUX_REPO="https://packages.termux.dev/apt/termux-main"
 SUITE="trixie"
 ROOTFS_VERSION="ankoo-debian-trixie-arm64-v1"
-PROOT_VERSION="5.1.107.105"
+PROOT_VERSION="5.1.107.106"
 TALLOC_VERSION="2.6.0"
 SHMEM_VERSION="0.7"
-PROOT_SHA256="da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439"
-TALLOC_SHA256="9e1a28ccd53d96cf3f45ee51275f006f642cada4ee551dc38a1a96d4978d753d"
-SHMEM_SHA256="0da3a24d558b93c92bcf8d611e0826a99ff96e396b148e6cdf33b47c47c57ff6"
-PROOT_SOURCE_SHA256="d41ccba799f2998b19f13b89cf1bcc756cdd1f264f8d74f41fbf6bcf77990971"
+PROOT_SOURCE_SHA256="e2c0731f03a8b8812217dd51a08e3cb88586ce96d461d1fd2789050509403cda"
 SOURCE_DATE_EPOCH="1767225600"
 
 cleanup() {
@@ -43,22 +40,58 @@ esac
 
 mkdir -p "$OUT" "$DEBS"
 
+packages_index="$DEBS/Packages-aarch64"
+curl --fail --location --retry 3 --connect-timeout 20 \
+  "$TERMUX_REPO/dists/stable/main/binary-aarch64/Packages" \
+  --output "$packages_index" \
+  || die "could not download the Termux ARM64 package index"
+
 fetch_deb() {
-  local package="$1" version="$2" pool="$3" expected="$4"
-  local file="${package}_${version}_aarch64.deb"
-  local destination="$DEBS/$file"
+  local package="$1" version="$2" record filename expected file destination actual
+  record="$(python3 - "$packages_index" "$package" "$version" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+index, package, version = sys.argv[1:]
+matches = []
+for paragraph in Path(index).read_text().split("\n\n"):
+    fields = {}
+    for line in paragraph.splitlines():
+        if line and not line[0].isspace() and ": " in line:
+            key, value = line.split(": ", 1)
+            fields[key] = value
+    if fields.get("Package") == package and fields.get("Version") == version:
+        matches.append(fields)
+
+if len(matches) != 1:
+    raise SystemExit(f"Termux index must contain exactly one {package} {version} entry")
+entry = matches[0]
+filename = entry.get("Filename", "")
+digest = entry.get("SHA256", "")
+if not filename.startswith("pool/") or ".." in Path(filename).parts:
+    raise SystemExit(f"invalid Termux package path for {package} {version}")
+if not re.fullmatch(r"[0-9a-f]{64}", digest):
+    raise SystemExit(f"invalid Termux package SHA-256 for {package} {version}")
+print(f"{filename}\t{digest}")
+PY
+  )" || die "could not resolve $package $version from the Termux package index"
+  IFS=$'\t' read -r filename expected <<<"$record"
+  file="${filename##*/}"
+  destination="$DEBS/$file"
   curl --fail --location --retry 3 --connect-timeout 20 \
-    "$TERMUX_REPO/pool/main/$pool/$package/$file" \
-    --output "$destination"
-  local actual
-  actual="$(sha256sum "$destination" | cut -d ' ' -f 1)"
+    "$TERMUX_REPO/$filename" \
+    --output "$destination" \
+    || die "could not download $package $version from Termux"
+  actual="$(sha256sum "$destination" | cut -d ' ' -f 1)" \
+    || die "could not checksum $file"
   [[ "$actual" == "$expected" ]] || die "SHA-256 mismatch for $file"
   printf '%s' "$destination"
 }
 
-proot_deb="$(fetch_deb proot "$PROOT_VERSION" p "$PROOT_SHA256")"
-talloc_deb="$(fetch_deb libtalloc "$TALLOC_VERSION" libt "$TALLOC_SHA256")"
-shmem_deb="$(fetch_deb libandroid-shmem "$SHMEM_VERSION" liba "$SHMEM_SHA256")"
+proot_deb="$(fetch_deb proot "$PROOT_VERSION")"
+talloc_deb="$(fetch_deb libtalloc "$TALLOC_VERSION")"
+shmem_deb="$(fetch_deb libandroid-shmem "$SHMEM_VERSION")"
 proot_source="$DEBS/proot-v$PROOT_VERSION.zip"
 curl --fail --location --retry 3 --connect-timeout 20 \
   "https://github.com/termux/proot/archive/v$PROOT_VERSION.zip" \
