@@ -3,8 +3,7 @@
 
     <application
         android:name="${applicationName}"
-        android:label="AnKoo"
-        android:extractNativeLibs="true">
+        android:label="AnKoo">
         <activity
             android:name=".MainActivity"
             android:exported="true"

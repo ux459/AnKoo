@@ -46,6 +46,19 @@ def main() -> int:
     )
     if replacements != 1:
         raise RuntimeError("Could not set the Android 12 minimum SDK in app/build.gradle.kts.")
+    gradle_text, replacements = re.subn(
+        r"(?m)^(\s*)ndkVersion\s*=\s*flutter\.ndkVersion\s*$",
+        r"\g<1>ndkVersion = flutter.ndkVersion\n\n"
+        r"\g<1>packaging {\n"
+        r"\g<1>    jniLibs {\n"
+        r"\g<1>        useLegacyPackaging = true\n"
+        r"\g<1>    }\n"
+        r"\g<1>}",
+        gradle_text,
+        count=1,
+    )
+    if replacements != 1:
+        raise RuntimeError("Could not configure Android native library extraction.")
     gradle_file.write_text(gradle_text, encoding="utf-8")
 
     copy_file(
