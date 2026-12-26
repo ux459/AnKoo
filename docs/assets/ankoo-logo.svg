@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="20" y1="12" x2="144" y2="152" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#172922"/>
+      <stop offset="1" stop-color="#0B1110"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="39" y1="33" x2="116" y2="121" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B8FFE0"/>
+      <stop offset=".52" stop-color="#62D6A8"/>
+      <stop offset="1" stop-color="#54B8D9"/>
+    </linearGradient>
+    <filter id="glow" x="13" y="12" width="134" height="138" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="9"/>
+    </filter>
+  </defs>
+  <rect x="4" y="4" width="152" height="152" rx="42" fill="url(#bg)"/>
+  <rect x="4.75" y="4.75" width="150.5" height="150.5" rx="41.25" stroke="#B8FFE0" stroke-opacity=".12" stroke-width="1.5"/>
+  <path d="M47 110 76.5 51a4 4 0 0 1 7.1 0l29.4 59" stroke="#62D6A8" stroke-linecap="round" stroke-linejoin="round" stroke-width="13" opacity=".45" filter="url(#glow)"/>
+  <path d="M47 110 76.5 51a4 4 0 0 1 7.1 0l29.4 59" stroke="url(#mark)" stroke-linecap="round" stroke-linejoin="round" stroke-width="12"/>
+  <path d="M62 89h36" stroke="#E9FFF6" stroke-linecap="round" stroke-width="8"/>
+  <circle cx="113" cy="45" r="5" fill="#B8FFE0"/>
+</svg>

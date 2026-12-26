@@ -1,0 +1,13 @@
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+build/
+app/.dart_tool/
+app/build/
+app/android/
+runtime/out/
+runtime/.cache/
+runtime/.work/
+*.iml
+.DS_Store

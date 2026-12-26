@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="440" viewBox="0 0 1200 440" fill="none">
+  <defs>
+    <linearGradient id="background" x1="78" y1="18" x2="1083" y2="430" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#14251E"/>
+      <stop offset=".54" stop-color="#111A17"/>
+      <stop offset="1" stop-color="#0B1010"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="120" y1="82" x2="1001" y2="349" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#B8FFE0"/>
+      <stop offset=".52" stop-color="#62D6A8"/>
+      <stop offset="1" stop-color="#54B8D9"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="773" y1="112" x2="1086" y2="347" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#19241F"/>
+      <stop offset="1" stop-color="#0D1311"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="0" cy="0" r="1" gradientTransform="matrix(315 199 -166 263 1015 69)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#62D6A8" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#62D6A8" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0v32" stroke="#B8FFE0" stroke-opacity=".045"/>
+    </pattern>
+    <filter id="shadow" x="741" y="90" width="373" height="298" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="13"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="440" rx="30" fill="url(#background)"/>
+  <rect width="1200" height="440" rx="30" fill="url(#grid)"/>
+  <rect width="1200" height="440" rx="30" fill="url(#orb)"/>
+  <path d="M1 1h1198v438H1z" stroke="#B8FFE0" stroke-opacity=".12" stroke-width="2"/>
+
+  <g transform="translate(72 70)">
+    <rect width="72" height="72" rx="21" fill="#0D1713" stroke="#B8FFE0" stroke-opacity=".14"/>
+    <path d="M18 52 32 23a2 2 0 0 1 3.6 0L50 52" stroke="url(#accent)" stroke-linecap="round" stroke-linejoin="round" stroke-width="6"/>
+    <path d="M25 42h18" stroke="#E9FFF6" stroke-linecap="round" stroke-width="4"/>
+    <circle cx="52" cy="20" r="3" fill="#B8FFE0"/>
+  </g>
+  <text x="160" y="123" fill="#F2FFF9" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="43" font-weight="750" letter-spacing="-1.8">AnKoo</text>
+  <text x="73" y="202" fill="#F2FFF9" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="42" font-weight="700" letter-spacing="-1.4">A little Linux.</text>
+  <text x="73" y="253" fill="url(#accent)" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="42" font-weight="700" letter-spacing="-1.4">A lot of possibility.</text>
+  <text x="75" y="298" fill="#C1D2C9" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="17">Debian in your pocket, built for Android.</text>
+  <text x="75" y="328" fill="#91A79B" font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="15">为 Android 而生的口袋 Debian Linux</text>
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="600">
+    <rect x="74" y="358" width="113" height="30" rx="15" fill="#B8FFE0" fill-opacity=".08" stroke="#B8FFE0" stroke-opacity=".2"/>
+    <text x="92" y="378" fill="#C6F8E1">DEBIAN</text>
+    <rect x="197" y="358" width="111" height="30" rx="15" fill="#B8FFE0" fill-opacity=".08" stroke="#B8FFE0" stroke-opacity=".2"/>
+    <text x="215" y="378" fill="#C6F8E1">ANDROID</text>
+    <rect x="318" y="358" width="114" height="30" rx="15" fill="#B8FFE0" fill-opacity=".08" stroke="#B8FFE0" stroke-opacity=".2"/>
+    <text x="336" y="378" fill="#C6F8E1">OPEN SOURCE</text>
+  </g>
+
+  <rect x="766" y="112" width="350" height="260" rx="22" fill="#62D6A8" fill-opacity=".13" filter="url(#shadow)"/>
+  <rect x="760" y="105" width="350" height="260" rx="20" fill="url(#screen)" stroke="#B8FFE0" stroke-opacity=".19"/>
+  <path d="M760 125a20 20 0 0 1 20-20h310a20 20 0 0 1 20 20v30H760z" fill="#FFFFFF" fill-opacity=".035"/>
+  <circle cx="786" cy="130" r="5" fill="#F38B83"/>
+  <circle cx="804" cy="130" r="5" fill="#E8C779"/>
+  <circle cx="822" cy="130" r="5" fill="#62D6A8"/>
+  <text x="848" y="135" fill="#81958A" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">ankoo · debian</text>
+  <text x="791" y="195" fill="#62D6A8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">root@ankoo</text>
+  <text x="899" y="195" fill="#B8C9C0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">:~#</text>
+  <text x="791" y="226" fill="#E3EEE8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">apt update</text>
+  <text x="791" y="265" fill="#93A99C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Reading package lists... Done</text>
+  <text x="791" y="292" fill="#93A99C" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">Building dependency tree... Done</text>
+  <text x="791" y="330" fill="#62D6A8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">root@ankoo</text>
+  <text x="899" y="330" fill="#B8C9C0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15">:~#</text>
+  <rect x="942" y="316" width="8" height="18" rx="2" fill="#B8FFE0"/>
+  <path d="m1083 70 6 12 12 6-12 6-6 12-6-12-12-6 12-6 6-12Z" fill="#B8FFE0" fill-opacity=".55"/>
+  <circle cx="1101" cy="214" r="2" fill="#B8FFE0" fill-opacity=".65"/>
+  <circle cx="728" cy="344" r="3" fill="#54B8D9" fill-opacity=".8"/>
+</svg>

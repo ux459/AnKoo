@@ -1,0 +1,7 @@
+name: ankoo_engine
+description: Shared runtime contracts for AnKoo.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
