@@ -141,6 +141,19 @@ see [`LICENSES.md`](LICENSES.md).
 Debian 软件包及第三方运行时组件遵循各自的许可证并保留版权声明，详见
 [`LICENSES.md`](LICENSES.md)。
 
+## Versioning and releases · 版本与发行
+
+AnKoo is in a long-running breaking-change RC phase. Keep `MAJOR.MINOR` fixed
+at `0.1` and advance `PATCH` for each product iteration. The current CI artifact
+is a debug APK; signed public releases are not configured yet. See
+[`docs/release-versioning.md`](docs/release-versioning.md) for the version,
+Android build-number, title, and release-notes conventions.
+
+AnKoo 将长期处于允许破坏性变更的 RC 阶段，`MAJOR.MINOR` 暂定保持 `0.1`，
+每次产品迭代递增 `PATCH`。当前 CI 产物是 Debug APK，尚未配置签名发行版。
+版本号、Android build number、标题与发行说明约定见
+[`docs/release-versioning.md`](docs/release-versioning.md)。
+
 <div align="center">
   <img src="docs/assets/footer.svg" alt="Make room for Linux. 给 Linux 多一点空间，也给想法多一种可能。" width="100%">
   <sub><br>Created by <a href="mailto:ux459@foxmail.com">ux459</a> · Open source, built one step at a time.</sub>
