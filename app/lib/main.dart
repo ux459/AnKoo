@@ -1,5 +1,5 @@
 import 'package:ankoo_ui/ankoo_ui.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'runtime/runtime_bridge.dart';
 

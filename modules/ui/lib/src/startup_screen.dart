@@ -1,5 +1,5 @@
 import 'package:ankoo_engine/ankoo_engine.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'strings.dart';
 import 'terminal_screen.dart';
