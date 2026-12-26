@@ -16,7 +16,7 @@ PROOT_SOURCE_SHA256="e2c0731f03a8b8812217dd51a08e3cb88586ce96d461d1fd27890505094
 SOURCE_DATE_EPOCH="1767225600"
 
 cleanup() {
-  rm -rf -- "$WORK"
+  sudo rm -rf -- "$WORK"
 }
 trap cleanup EXIT
 
