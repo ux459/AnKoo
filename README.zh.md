@@ -4,6 +4,7 @@
   <a href="docs/assets/ankoo-logo.svg"><img src="docs/assets/ankoo-logo.svg" alt="AnKoo 标志" width="72"></a>
   <p><strong>为 Android 而生的口袋 Debian Linux</strong></p>
   <p><a href="README.md">English</a></p>
+  <p><a href="https://github.com/ux459/AnKoo/releases">下载技术预览版 · Download the technical preview</a></p>
   <p>
     <a href="#关于-ankoo">项目简介</a> ·
     <a href="#首个里程碑">里程碑</a> ·
@@ -102,7 +103,10 @@ AnKoo 组合应用以 **AGPL-3.0** 发布；独立实现的 Engine 与 UI 模块
 ## 版本与发行
 
 AnKoo 将长期处于允许破坏性变更的 RC 阶段，`MAJOR.MINOR` 暂定保持 `0.1`，
-每次产品迭代递增 `PATCH`。当前 CI 产物是 Debug APK，尚未配置签名发行版。
+每次产品迭代递增 `PATCH`。首个技术预览版可在
+[GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载。它使用 CI
+Debug 签名，签名密钥不会在不同构建间保持一致；安装后续版本可能需要先卸载此版。
+尚未配置稳定的发布签名。
 版本号、Android build number、标题与发行说明约定见
 [`docs/release-versioning.zh.md`](docs/release-versioning.zh.md)
 （[English](docs/release-versioning.md)）。

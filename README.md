@@ -4,6 +4,7 @@
   <a href="docs/assets/ankoo-logo.svg"><img src="docs/assets/ankoo-logo.svg" alt="AnKoo logo" width="72"></a>
   <p><strong>Debian in your pocket, built for Android.</strong></p>
   <p><a href="README.zh.md">简体中文</a></p>
+  <p><a href="https://github.com/ux459/AnKoo/releases">Download the technical preview · 下载技术预览版</a></p>
   <p>
     <a href="#about-ankoo">About</a> ·
     <a href="#first-milestone">Milestone</a> ·
@@ -110,7 +111,10 @@ see [`LICENSES.md`](LICENSES.md) ([中文](LICENSES.zh.md)).
 
 AnKoo is in a long-running breaking-change RC phase. Keep `MAJOR.MINOR` fixed
 at `0.1` and advance `PATCH` for each product iteration. The current CI artifact
-is a debug APK; signed public releases are not configured yet. See
+is a debug APK; the first technical preview is available from the
+[Releases page](https://github.com/ux459/AnKoo/releases). Its debug signing key
+is not stable between builds, so installing a later build may require
+uninstalling this preview first. See
 [`docs/release-versioning.md`](docs/release-versioning.md)
 ([中文](docs/release-versioning.zh.md)) for version, Android build-number,
 title, and release-notes conventions.

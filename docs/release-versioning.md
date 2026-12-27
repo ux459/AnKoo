@@ -29,9 +29,11 @@ For example, `0.1.1-rc.1+2` can be followed by `0.1.2-rc.1+3` for the next
 product iteration. If the same `0.1.2` candidate needs another build, use
 `0.1.2-rc.2+4`.
 
-`0.1.0+1` is the current development version. It is not an RC release tag.
-Do not change it just to produce routine CI debug artifacts; update it when
-cutting the next candidate or release.
+`0.1.0+1` is the initial technical-preview version, not an RC. Do not change it
+just to produce routine CI debug artifacts; update it when cutting the next
+candidate or release. The preview is distributed from GitHub Releases, but its
+CI debug signing key is not stable across builds; users may need to uninstall
+it before installing another build.
 
 ## Release title and notes
 
@@ -53,6 +55,7 @@ describes. A future release workflow should validate that the tag matches
 and allow optional environment-variable overrides only for one-off manual
 corrections.
 
-The current workflow only creates a debug APK artifact; it does not create a
-GitHub Release. Configure and verify release signing before distributing a
-public release. Do not present a CI debug APK as an official release.
+The current workflow creates CI APK artifacts; the initial preview was
+published separately as a GitHub prerelease. Configure and verify a persistent
+release signing key before issuing an updateable RC or stable release. Do not
+present a CI debug APK as a stable release.
