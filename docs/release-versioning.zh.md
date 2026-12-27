@@ -10,8 +10,8 @@
 MAJOR.MINOR.PATCH[-rc.N]+ANDROID_BUILD
 ```
 
-例如，`0.1.1-rc.1+2` 表示应用版本为 `0.1.1-rc.1`，Android
-`versionCode` 为 2。Android 通过 `+` 后面的 build number 判断 APK 能否更新
+例如，`0.1.1-rc.1+3` 表示应用版本为 `0.1.1-rc.1`，Android
+`versionCode` 为 3。Android 通过 `+` 后面的 build number 判断 APK 能否更新
 已安装的应用，因此每个分发的 APK 都必须递增 build number。即使重新构建同一个
 RC，也不要重复使用 build number。
 
@@ -22,10 +22,11 @@ AnKoo 预计会长期处于允许破坏性变更的 RC 阶段：
 - 使用 `-rc.N` 标记候选版，从 `rc.1` 开始；同一 patch 再发候选版时递增 `N`。
 - 每次向测试者分发 APK 都递增 `+ANDROID_BUILD`。
 
-例如，`0.1.1-rc.1+2` 后续产品迭代可发布为 `0.1.2-rc.1+3`。如果同一个
-`0.1.2` 候选版需要重新构建，则使用 `0.1.2-rc.2+4`。
+首个预览版使用 build number 1（`0.1.0+1`）；rootfs 打包修复版使用 build
+number 2（`0.1.0+2`）。因此首个 RC 至少应使用 build number 3，例如
+`0.1.1-rc.1+3`。如果同一候选版需要再次构建，则使用 `0.1.1-rc.2+4`。
 
-`0.1.0+1` 是首个技术预览版，不是 RC。不要为了日常 CI Debug APK 而改版本号；
+`0.1.0+2` 是当前技术预览版更新，不是 RC。不要为了日常 CI Debug APK 而改版本号；
 在准备下一个候选版或正式发行版时再更新。该预览版通过 GitHub Releases 发布，
 但 CI Debug 签名密钥不会在不同构建间保持一致；安装其他构建时可能需要先卸载。
 

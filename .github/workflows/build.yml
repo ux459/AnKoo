@@ -55,9 +55,13 @@ jobs:
         run: |
           flutter analyze --fatal-infos
           flutter test
+      - name: Test runtime asset preparation
+        run: python3 -m unittest tooling.test_prepare_android
       - name: Build arm64 debug APK
         working-directory: app
         run: flutter build apk --debug --target-platform android-arm64
+      - name: Verify bundled Debian rootfs
+        run: python3 tooling/verify_android_apk.py app/build/app/outputs/flutter-apk/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: ankoo-android-arm64-debug

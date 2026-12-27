@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import gzip
+import hashlib
 import re
 import shutil
 import sys
@@ -16,6 +18,35 @@ def copy_file(source: Path, target: Path) -> None:
         raise FileNotFoundError(f"Required build input is missing: {source}")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, target)
+
+
+def prepare_rootfs_asset(
+    source: Path,
+    source_checksum: Path,
+    target: Path,
+    target_checksum: Path,
+) -> None:
+    expected_source_hash = source_checksum.read_text(encoding="utf-8").split(maxsplit=1)[0]
+    if not re.fullmatch(r"[0-9a-f]{64}", expected_source_hash):
+        raise ValueError(f"Invalid rootfs source checksum in {source_checksum}")
+
+    source_hash = hashlib.sha256()
+    with source.open("rb") as archive:
+        for chunk in iter(lambda: archive.read(1024 * 1024), b""):
+            source_hash.update(chunk)
+    if source_hash.hexdigest() != expected_source_hash:
+        raise ValueError(f"Rootfs archive checksum mismatch: {source}")
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target_hash = hashlib.sha256()
+    with gzip.open(source, "rb") as compressed, target.open("wb") as unpacked:
+        for chunk in iter(lambda: compressed.read(1024 * 1024), b""):
+            target_hash.update(chunk)
+            unpacked.write(chunk)
+    target_checksum.write_text(
+        f"{target_hash.hexdigest()}  {target.name}\n",
+        encoding="ascii",
+    )
 
 
 def main() -> int:
@@ -61,12 +92,10 @@ def main() -> int:
         raise RuntimeError("Could not configure Android native library extraction.")
     gradle_file.write_text(gradle_text, encoding="utf-8")
 
-    copy_file(
+    prepare_rootfs_asset(
         RUNTIME_ASSETS / "rootfs-arm64.tar.gz",
-        ANDROID / "app" / "src" / "main" / "assets" / "runtime" / "rootfs-arm64.tar.gz",
-    )
-    copy_file(
         RUNTIME_ASSETS / "rootfs-arm64.sha256",
+        ANDROID / "app" / "src" / "main" / "assets" / "runtime" / "rootfs-arm64.tar",
         ANDROID / "app" / "src" / "main" / "assets" / "runtime" / "rootfs-arm64.sha256",
     )
 

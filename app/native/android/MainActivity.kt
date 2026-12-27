@@ -7,6 +7,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
@@ -76,10 +77,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun installRootfs(target: File) {
-        val assets = assets
-        val archive = File(cacheDir, "ankoo-rootfs.tar.gz")
+        val archive = File(cacheDir, "ankoo-rootfs.tar")
         val staging = File(target.parentFile, ".rootfs-staging")
-        val expected = assets.open(ROOTFS_CHECKSUM_ASSET).bufferedReader().use {
+        val expected = openRuntimeAsset(ROOTFS_CHECKSUM_ASSET).bufferedReader().use {
             it.readLine()?.trim()?.substringBefore(' ')
         } ?: throw IOException("The rootfs checksum asset is empty.")
         if (!expected.matches(Regex("[0-9a-f]{64}"))) {
@@ -87,7 +87,7 @@ class MainActivity : FlutterActivity() {
         }
 
         val digest = MessageDigest.getInstance("SHA-256")
-        assets.open(ROOTFS_ASSET).use { input ->
+        openRuntimeAsset(ROOTFS_ASSET).use { input ->
             FileOutputStream(archive).use { output ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
@@ -119,7 +119,7 @@ class MainActivity : FlutterActivity() {
         val extraction = ProcessBuilder(
             "/system/bin/toybox",
             "tar",
-            "-xzf",
+            "-xf",
             archive.absolutePath,
             "-C",
             staging.absolutePath,
@@ -146,6 +146,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun openRuntimeAsset(name: String) = try {
+        assets.open(name)
+    } catch (error: FileNotFoundException) {
+        val available = assets.list("runtime")?.joinToString().orEmpty()
+        throw IOException(
+            "Required runtime asset '$name' is missing from the APK. " +
+                "Available runtime assets: ${available.ifEmpty { "(none)" }}.",
+            error,
+        )
+    }
+
     override fun onDestroy() {
         worker.shutdown()
         super.onDestroy()
@@ -154,7 +165,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "com.ux459.ankoo/runtime"
         private const val ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v1"
-        private const val ROOTFS_ASSET = "runtime/rootfs-arm64.tar.gz"
+        private const val ROOTFS_ASSET = "runtime/rootfs-arm64.tar"
         private const val ROOTFS_CHECKSUM_ASSET = "runtime/rootfs-arm64.sha256"
     }
 }

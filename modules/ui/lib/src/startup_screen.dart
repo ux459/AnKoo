@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:ankoo_engine/ankoo_engine.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -88,7 +89,7 @@ class _StartupScreenState extends State<StartupScreen> {
                   if (_error != null) ...[
                     const SizedBox(height: 14),
                     SelectableText(
-                      _error.toString(),
+                      _displayError(_error!),
                       style: TextStyle(color: Theme.of(context).colorScheme.error),
                     ),
                     const SizedBox(height: 18),
@@ -105,5 +106,15 @@ class _StartupScreenState extends State<StartupScreen> {
         ),
       ),
     );
+  }
+
+  String _displayError(Object error) {
+    if (error is PlatformException) {
+      final message = error.message?.trim();
+      return message == null || message.isEmpty
+          ? error.code
+          : '${error.code}: $message';
+    }
+    return error.toString();
   }
 }

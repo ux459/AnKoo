@@ -11,8 +11,8 @@ interprets its `version` value as:
 MAJOR.MINOR.PATCH[-rc.N]+ANDROID_BUILD
 ```
 
-For example, `0.1.1-rc.1+2` means app version `0.1.1-rc.1` and Android
-`versionCode` 2. Android uses the build number after `+` to decide whether an
+For example, `0.1.1-rc.1+3` means app version `0.1.1-rc.1` and Android
+`versionCode` 3. Android uses the build number after `+` to decide whether an
 APK can update an installed app, so increase it for every distributed APK.
 Never reuse a build number, even when rebuilding the same RC.
 
@@ -25,11 +25,12 @@ AnKoo is expected to remain in a breaking-change RC phase for a while:
   only when issuing another candidate for the same patch.
 - Increase the `+ANDROID_BUILD` number for every APK distributed to testers.
 
-For example, `0.1.1-rc.1+2` can be followed by `0.1.2-rc.1+3` for the next
-product iteration. If the same `0.1.2` candidate needs another build, use
-`0.1.2-rc.2+4`.
+The initial preview used build number 1 (`0.1.0+1`); its rootfs packaging fix is
+build number 2 (`0.1.0+2`). Therefore, the first RC must use at least build
+number 3, for example `0.1.1-rc.1+3`. If the same candidate needs another build,
+use `0.1.1-rc.2+4`.
 
-`0.1.0+1` is the initial technical-preview version, not an RC. Do not change it
+`0.1.0+2` is the current technical-preview update, not an RC. Do not change it
 just to produce routine CI debug artifacts; update it when cutting the next
 candidate or release. The preview is distributed from GitHub Releases, but its
 CI debug signing key is not stable across builds; users may need to uninstall

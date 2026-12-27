@@ -10,6 +10,8 @@ dependencies:
   material_ui: ^1.1.0
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   ankoo_engine:
     path: ../engine
   flutter_pty: ^0.4.2
