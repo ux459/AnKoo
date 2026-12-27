@@ -103,10 +103,10 @@ AnKoo 组合应用以 **AGPL-3.0** 发布；独立实现的 Engine 与 UI 模块
 ## 版本与发行
 
 AnKoo 将长期处于允许破坏性变更的 RC 阶段，`MAJOR.MINOR` 暂定保持 `0.1`，
-每次产品迭代递增 `PATCH`。首个技术预览版可在
-[GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载。它使用 CI
-Debug 签名，签名密钥不会在不同构建间保持一致；安装后续版本可能需要先卸载此版。
-尚未配置稳定的发布签名。
+每次产品迭代递增 `PATCH`。当前技术预览版 Build 2 可在
+[GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载，修复了首次启动
+rootfs 加载和长按选择文本的问题。APK 使用 CI Debug 签名，签名密钥不会在不同构建间
+保持一致；安装后续版本可能需要先卸载此版。尚未配置稳定的发布签名。
 版本号、Android build number、标题与发行说明约定见
 [`docs/release-versioning.zh.md`](docs/release-versioning.zh.md)
 （[English](docs/release-versioning.md)）。

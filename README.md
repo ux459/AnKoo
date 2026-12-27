@@ -110,11 +110,12 @@ see [`LICENSES.md`](LICENSES.md) ([中文](LICENSES.zh.md)).
 ## Versioning and releases
 
 AnKoo is in a long-running breaking-change RC phase. Keep `MAJOR.MINOR` fixed
-at `0.1` and advance `PATCH` for each product iteration. The current CI artifact
-is a debug APK; the first technical preview is available from the
-[Releases page](https://github.com/ux459/AnKoo/releases). Its debug signing key
-is not stable between builds, so installing a later build may require
-uninstalling this preview first. See
+at `0.1` and advance `PATCH` for each product iteration. The current technical
+preview, build 2, is available from the
+[Releases page](https://github.com/ux459/AnKoo/releases). It fixes first-launch
+rootfs loading and long-press text selection. The APK is debug-signed; its
+signing key is not stable between builds, so installing a later build may
+require uninstalling this preview first. See
 [`docs/release-versioning.md`](docs/release-versioning.md)
 ([中文](docs/release-versioning.zh.md)) for version, Android build-number,
 title, and release-notes conventions.
