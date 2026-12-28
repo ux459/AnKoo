@@ -10,7 +10,12 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "app"
 ANDROID = APP / "android"
+NATIVE = APP / "native" / "android"
 RUNTIME_ASSETS = ROOT / "runtime" / "out" / "runtime-assets"
+
+SIGNING_KEYSTORE = "ankoo-preview.p12"
+SIGNING_ALIAS = "ankoo-preview"
+SIGNING_PASSWORD = "ankoo-preview"
 
 
 def copy_file(source: Path, target: Path) -> None:
@@ -18,6 +23,13 @@ def copy_file(source: Path, target: Path) -> None:
         raise FileNotFoundError(f"Required build input is missing: {source}")
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, target)
+
+
+def copy_tree(source: Path, target: Path) -> None:
+    if not source.is_dir():
+        raise FileNotFoundError(f"Required build directory is missing: {source}")
+    target.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source, target, dirs_exist_ok=True)
 
 
 def prepare_rootfs_asset(
@@ -49,6 +61,69 @@ def prepare_rootfs_asset(
     )
 
 
+def configure_gradle_text(text: str) -> str:
+    if not re.search(r"(?m)^[ \t]*minSdk[ \t]*=[ \t]*31[ \t]*$", text):
+        text, replacements = re.subn(
+            r"(?m)^([ \t]*)minSdk[ \t]*=[ \t]*flutter\.minSdkVersion[ \t]*$",
+            r"\g<1>minSdk = 31",
+            text,
+            count=1,
+        )
+        if replacements != 1:
+            raise RuntimeError(
+                "Could not set the Android 12 minimum SDK in app/build.gradle.kts."
+            )
+
+    if "useLegacyPackaging" not in text:
+        text, replacements = re.subn(
+            r"(?m)^([ \t]*)ndkVersion[ \t]*=[ \t]*flutter\.ndkVersion[ \t]*$",
+            r"\g<1>ndkVersion = flutter.ndkVersion\n\n"
+            r"\g<1>packaging {\n"
+            r"\g<1>    jniLibs {\n"
+            r"\g<1>        useLegacyPackaging = true\n"
+            r"\g<1>    }\n"
+            r"\g<1>}",
+            text,
+            count=1,
+        )
+        if replacements != 1:
+            raise RuntimeError("Could not configure Android native library extraction.")
+
+    if "ankooPreview" not in text:
+        text = _inject_signing_config(text)
+    return text
+
+
+def _inject_signing_config(text: str) -> str:
+    match = re.search(r"(?m)^([ \t]*)buildTypes[ \t]*\{[ \t]*$", text)
+    if match is None:
+        raise RuntimeError("Could not locate buildTypes in app/build.gradle.kts.")
+    indent = match.group(1)
+    inner = indent + "    "
+    signing_configs = (
+        f"{indent}signingConfigs {{\n"
+        f'{inner}create("ankooPreview") {{\n'
+        f'{inner}    storeFile = file("{SIGNING_KEYSTORE}")\n'
+        f'{inner}    storePassword = "{SIGNING_PASSWORD}"\n'
+        f'{inner}    keyAlias = "{SIGNING_ALIAS}"\n'
+        f'{inner}    keyPassword = "{SIGNING_PASSWORD}"\n'
+        f"{inner}}}\n"
+        f"{indent}}}\n\n"
+    )
+    debug_build_type = (
+        f"{indent}buildTypes {{\n"
+        f"{inner}debug {{\n"
+        f'{inner}    signingConfig = signingConfigs.getByName("ankooPreview")\n'
+        f"{inner}}}\n"
+    )
+    text = text[: match.start()] + signing_configs + debug_build_type + text[match.end() :]
+    return re.sub(
+        r'signingConfig = signingConfigs\.getByName\("debug"\)',
+        'signingConfig = signingConfigs.getByName("ankooPreview")',
+        text,
+    )
+
+
 def main() -> int:
     if not (ANDROID / "app" / "build.gradle.kts").is_file():
         print(
@@ -59,38 +134,27 @@ def main() -> int:
         return 1
 
     copy_file(
-        APP / "native" / "android" / "MainActivity.kt",
+        NATIVE / "MainActivity.kt",
         ANDROID / "app" / "src" / "main" / "kotlin" / "com" / "ux459" / "ankoo" / "MainActivity.kt",
     )
     copy_file(
-        APP / "native" / "android" / "AndroidManifest.xml",
+        NATIVE / "AndroidManifest.xml",
         ANDROID / "app" / "src" / "main" / "AndroidManifest.xml",
+    )
+    copy_tree(
+        NATIVE / "res",
+        ANDROID / "app" / "src" / "main" / "res",
+    )
+    copy_file(
+        NATIVE / "signing" / SIGNING_KEYSTORE,
+        ANDROID / "app" / SIGNING_KEYSTORE,
     )
 
     gradle_file = ANDROID / "app" / "build.gradle.kts"
-    gradle_text = gradle_file.read_text(encoding="utf-8")
-    gradle_text, replacements = re.subn(
-        r"(?m)^(\s*)minSdk\s*=\s*flutter\.minSdkVersion\s*$",
-        r"\g<1>minSdk = 31",
-        gradle_text,
-        count=1,
+    gradle_file.write_text(
+        configure_gradle_text(gradle_file.read_text(encoding="utf-8")),
+        encoding="utf-8",
     )
-    if replacements != 1:
-        raise RuntimeError("Could not set the Android 12 minimum SDK in app/build.gradle.kts.")
-    gradle_text, replacements = re.subn(
-        r"(?m)^(\s*)ndkVersion\s*=\s*flutter\.ndkVersion\s*$",
-        r"\g<1>ndkVersion = flutter.ndkVersion\n\n"
-        r"\g<1>packaging {\n"
-        r"\g<1>    jniLibs {\n"
-        r"\g<1>        useLegacyPackaging = true\n"
-        r"\g<1>    }\n"
-        r"\g<1>}",
-        gradle_text,
-        count=1,
-    )
-    if replacements != 1:
-        raise RuntimeError("Could not configure Android native library extraction.")
-    gradle_file.write_text(gradle_text, encoding="utf-8")
 
     prepare_rootfs_asset(
         RUNTIME_ASSETS / "rootfs-arm64.tar.gz",
@@ -113,7 +177,7 @@ def main() -> int:
             dirs_exist_ok=True,
         )
 
-    print("Prepared Android host, Debian image, and Termux PRoot libraries.")
+    print("Prepared Android host, launcher icon, preview signing key, Debian image, and PRoot libraries.")
     return 0
 
 

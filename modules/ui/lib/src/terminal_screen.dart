@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:xterm/xterm.dart';
 
+import 'legal_screen.dart';
 import 'strings.dart';
 
 class TerminalScreen extends StatefulWidget {
@@ -87,6 +88,11 @@ class _TerminalScreenState extends State<TerminalScreen> {
       appBar: AppBar(
         title: Text(strings.terminalTitle),
         actions: [
+          IconButton(
+            tooltip: strings.legalTitle,
+            onPressed: () => Navigator.of(context).push(LegalScreen.route()),
+            icon: const Icon(Icons.gavel),
+          ),
           IconButton(
             tooltip: strings.restartShell,
             onPressed: _restartShell,

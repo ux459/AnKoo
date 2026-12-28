@@ -8,7 +8,7 @@ ROOTFS="$WORK/rootfs"
 DEBS="$WORK/termux-debs"
 TERMUX_REPO="https://packages.termux.dev/apt/termux-main"
 SUITE="trixie"
-ROOTFS_VERSION="ankoo-debian-trixie-arm64-v1"
+ROOTFS_VERSION="ankoo-debian-trixie-arm64-v2"
 PROOT_VERSION="5.1.107.106"
 TALLOC_VERSION="2.6.0"
 SHMEM_VERSION="0.7"
@@ -136,6 +136,12 @@ ID_LIKE=debian
 VERSION_CODENAME=$SUITE
 EOF
 
+# Android apps extract the image without root, so device nodes and hard links
+# cannot be created. Empty mount points are recreated below and PRoot binds the
+# host /dev, /proc and /sys over them at runtime.
+sudo rm -rf -- "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/run"
+sudo mkdir -p "$ROOTFS/dev" "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/run"
+
 archive="$OUT/rootfs-arm64.tar.gz"
 sudo tar \
   --format=gnu \
@@ -144,6 +150,11 @@ sudo tar \
   --owner=0 \
   --group=0 \
   --mtime="@$SOURCE_DATE_EPOCH" \
+  --hard-dereference \
+  --exclude=./dev/* \
+  --exclude=./proc/* \
+  --exclude=./sys/* \
+  --exclude=./run/* \
   -C "$ROOTFS" \
   -cf - . | gzip -n -9 >"$archive"
 sha256sum "$archive" >"$OUT/rootfs-arm64.sha256"

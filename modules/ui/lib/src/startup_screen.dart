@@ -1,7 +1,8 @@
-import 'package:flutter/services.dart';
 import 'package:ankoo_engine/ankoo_engine.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'legal_screen.dart';
 import 'strings.dart';
 import 'terminal_screen.dart';
 
@@ -16,6 +17,7 @@ class StartupScreen extends StatefulWidget {
 
 class _StartupScreenState extends State<StartupScreen> {
   RuntimePaths? _runtime;
+  RuntimeProgress? _progress;
   Object? _error;
   bool _loading = true;
 
@@ -29,10 +31,16 @@ class _StartupScreenState extends State<StartupScreen> {
     setState(() {
       _loading = true;
       _error = null;
+      _progress = null;
     });
 
     try {
-      final runtime = await widget.runtimeProvider.prepare();
+      final runtime = await widget.runtimeProvider.prepare(
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() => _progress = progress);
+        },
+      );
       if (!mounted) return;
       setState(() {
         _runtime = runtime;
@@ -50,6 +58,7 @@ class _StartupScreenState extends State<StartupScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = AnKooStrings.of(context);
+    final theme = Theme.of(context);
     final runtime = _runtime;
     if (runtime != null) {
       return AnimatedSwitcher(
@@ -71,26 +80,30 @@ class _StartupScreenState extends State<StartupScreen> {
                 children: [
                   const Icon(Icons.terminal, size: 44),
                   const SizedBox(height: 18),
-                  Text(
-                    'AnKoo Linux',
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
+                  Text('AnKoo Linux', style: theme.textTheme.headlineMedium),
                   const SizedBox(height: 10),
                   Text(
                     _loading
                         ? strings.preparingEnvironment
                         : strings.environmentUnavailable,
-                    style: Theme.of(context).textTheme.bodyLarge,
+                    style: theme.textTheme.bodyLarge,
                   ),
                   if (_loading) ...[
                     const SizedBox(height: 24),
-                    const LinearProgressIndicator(),
+                    LinearProgressIndicator(value: _progress?.fraction),
+                    if (_progress != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        _progressLabel(strings, _progress!),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ],
                   if (_error != null) ...[
                     const SizedBox(height: 14),
                     SelectableText(
                       _displayError(_error!),
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      style: TextStyle(color: theme.colorScheme.error),
                     ),
                     const SizedBox(height: 18),
                     FilledButton.icon(
@@ -99,6 +112,14 @@ class _StartupScreenState extends State<StartupScreen> {
                       label: Text(strings.retry),
                     ),
                   ],
+                  const SizedBox(height: 28),
+                  TextButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      LegalScreen.route(),
+                    ),
+                    icon: const Icon(Icons.gavel, size: 18),
+                    label: Text(strings.legalTitle),
+                  ),
                 ],
               ),
             ),
@@ -106,6 +127,26 @@ class _StartupScreenState extends State<StartupScreen> {
         ),
       ),
     );
+  }
+
+  String _progressLabel(AnKooStrings strings, RuntimeProgress progress) {
+    switch (progress.stage) {
+      case RuntimeStage.verifying:
+        final fraction = progress.fraction;
+        return fraction == null
+            ? strings.verifyingImageIndeterminate
+            : strings.verifyingImage((fraction * 100).round());
+      case RuntimeStage.extracting:
+        final completed = progress.completed;
+        return completed == null
+            ? strings.extractingImageIndeterminate
+            : strings.extractingImage(completed);
+      case RuntimeStage.validating:
+        return strings.validatingImage;
+      case RuntimeStage.preparing:
+      case RuntimeStage.ready:
+        return strings.preparingRuntime;
+    }
   }
 
   String _displayError(Object error) {

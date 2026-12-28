@@ -1,6 +1,4 @@
 import 'package:ankoo_engine/ankoo_engine.dart';
-import 'package:flutter_localizations/flutter_localizations.dart'
-    as flutter_localizations;
 import 'package:material_ui/material_ui.dart';
 
 import 'startup_screen.dart';
@@ -15,9 +13,13 @@ class AnKooApp extends StatelessWidget {
     return MaterialApp(
       title: 'AnKoo Linux',
       debugShowCheckedModeBanner: false,
-      localizationsDelegates:
-          flutter_localizations.GlobalMaterialLocalizations.delegates,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('en'), Locale('zh')],
+      // The terminal widget still reads the in-framework Material theme and
+      // localizations, so bridge them for the legacy subtree.
+      builder: (context, child) =>
+          // ignore: deprecated_member_use
+          MaterialUiCompatibilityBridge(child: child ?? const SizedBox.shrink()),
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF62D6A8),

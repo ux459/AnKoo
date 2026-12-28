@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 ROOTFS_ASSET = "assets/runtime/rootfs-arm64.tar"
 CHECKSUM_ASSET = "assets/runtime/rootfs-arm64.sha256"
-ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v1"
+ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v2"
 NATIVE_LIBRARIES = (
     "libproot.so",
     "libproot-loader.so",
@@ -40,10 +40,20 @@ def verify_apk(apk_path: Path) -> None:
 
         with apk.open(ROOTFS_ASSET) as rootfs:
             with tarfile.open(fileobj=rootfs, mode="r:") as archive:
+                members = archive.getmembers()
+                for entry in members:
+                    if entry.isdev():
+                        raise ValueError(
+                            f"APK rootfs contains a device node Android cannot extract: {entry.name}"
+                        )
+                    if entry.islnk():
+                        raise ValueError(
+                            f"APK rootfs contains a hard link Android cannot extract: {entry.name}"
+                        )
                 marker_entry = next(
                     (
                         entry
-                        for entry in archive.getmembers()
+                        for entry in members
                         if entry.name.removeprefix("./") == "etc/ankoo-release"
                     ),
                     None,

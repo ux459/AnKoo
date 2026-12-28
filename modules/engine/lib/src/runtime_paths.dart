@@ -1,5 +1,67 @@
 abstract interface class RuntimeProvider {
-  Future<RuntimePaths> prepare();
+  Future<RuntimePaths> prepare({void Function(RuntimeProgress progress)? onProgress});
+}
+
+enum RuntimeStage {
+  verifying('verifying'),
+  extracting('extracting'),
+  validating('validating'),
+  preparing('preparing'),
+  ready('ready');
+
+  const RuntimeStage(this.key);
+
+  final String key;
+
+  static RuntimeStage? fromKey(Object? key) {
+    for (final stage in RuntimeStage.values) {
+      if (stage.key == key) {
+        return stage;
+      }
+    }
+    return null;
+  }
+}
+
+class RuntimeProgress {
+  const RuntimeProgress({
+    required this.stage,
+    this.completed,
+    this.total,
+    this.detail,
+  });
+
+  final RuntimeStage stage;
+  final int? completed;
+  final int? total;
+  final String? detail;
+
+  double? get fraction {
+    final total = this.total;
+    final completed = this.completed;
+    if (total == null || completed == null || total <= 0) {
+      return null;
+    }
+    return (completed / total).clamp(0, 1).toDouble();
+  }
+
+  factory RuntimeProgress.fromMap(Map<String, Object?> values) {
+    return RuntimeProgress(
+      stage: RuntimeStage.fromKey(values['stage']) ?? RuntimeStage.preparing,
+      completed: _asInt(values['completed']),
+      total: _asInt(values['total']),
+      detail: switch (values['detail']) {
+        final String detail when detail.isNotEmpty => detail,
+        _ => null,
+      },
+    );
+  }
+
+  static int? _asInt(Object? value) => switch (value) {
+        final int value => value,
+        final num value => value.toInt(),
+        _ => null,
+      };
 }
 
 class RuntimePaths {

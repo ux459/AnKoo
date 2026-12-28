@@ -7,8 +7,10 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">Download the technical preview · 下载技术预览版</a></p>
   <p>
     <a href="#about-ankoo">About</a> ·
-    <a href="#first-milestone">Milestone</a> ·
+    <a href="#what-build-3-fixes">Build 3</a> ·
+    <a href="#runtime-pipeline">Runtime</a> ·
     <a href="#build-from-source">Build</a> ·
+    <a href="#preview-signing">Signing</a> ·
     <a href="#versioning-and-releases">Releases</a>
   </p>
   <p>
@@ -16,6 +18,7 @@
     <img src="https://img.shields.io/badge/platform-Android%2012%2B-62D6A8?style=flat&logo=android&logoColor=white" alt="Android 12 and newer">
     <img src="https://img.shields.io/badge/architecture-arm64--v8a-54B8D9?style=flat" alt="arm64-v8a">
     <img src="https://img.shields.io/badge/app%20UI-English%20%7C%20Chinese-B8FFE0?style=flat" alt="English and Chinese app UI">
+    <img src="https://img.shields.io/badge/licence-AGPL--3.0-9AA7B3?style=flat" alt="AGPL-3.0">
   </p>
 </div>
 
@@ -29,13 +32,48 @@ app to bring a familiar Linux shell to mobile.
 
 The first milestone is focused on one thing: **install, start offline, and get
 to a working shell**. The APK bundles the ARM64 root filesystem; first launch
-verifies and extracts it into app-private storage. The base tools are available
-offline; refreshing package indexes and installing packages with `apt` require
-network access.
+verifies the checksum, extracts it into app-private storage, checks the result,
+and only then opens the terminal. The base tools are available offline;
+refreshing package indexes and installing software with `apt` need network
+access.
 
-> **Status:** early development. The first-launch runtime and terminal are
-> assembled and CI-tested; device behavior still needs validation on Android
-> hardware. PRoot provides a userspace environment, **not a security boundary**.
+> **Status:** early development. The runtime pipeline, terminal, launcher icon,
+> signing, and in-app legal screens are in place and CI-tested; behaviour still
+> needs validation on real Android hardware. PRoot provides a userspace
+> environment, **not a security boundary**.
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="what-build-3-fixes"></a>
+
+## What build 3 fixes
+
+Technical preview build 3 (`0.1.0+3`) replaces build 2 and addresses every
+issue reported against the previous preview:
+
+- **Copying no longer crashes.** Material widgets now use the localization
+  delegates shipped by `material_ui`, and `MaterialUiCompatibilityBridge`
+  supplies the legacy theme and localizations the terminal widget still reads.
+  Long-pressing selected text and copying works on the startup screen and in
+  the terminal.
+- **Extraction is no longer a single optimistic `tar` call.** The image is
+  verified, unpacked into a staging directory, validated, and renamed into place
+  atomically. The UI shows the current stage, byte progress for the checksum,
+  and the number of restored entries.
+- **Device nodes and hard links are gone from the image.** Android apps extract
+  without root, so `./dev/*` entries and `perl`-style hard links used to fail
+  with `Operation not permitted`. The runtime build now excludes `/dev`,
+  `/proc`, `/sys`, and `/run` contents and dereferences hard links; a new check
+  in `tooling/verify_android_apk.py` rejects either in future builds.
+- **The launcher shows the AnKoo icon.** The generated Android host no longer
+  loses `android:icon`; a dark adaptive icon with the terminal glyph is copied
+  into the APK.
+- **Every build shares one signing key.** `app/native/android/signing/` contains
+  the preview key used for debug and release builds, and CI verifies the APK
+  certificate fingerprint after building.
+- **Legal screens exist.** The startup screen and terminal menu open the licence
+  agreement and privacy policy in English and Chinese; backups are disabled so
+  the privacy policy matches the manifest.
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -44,8 +82,10 @@ network access.
 | Today | Next |
 | --- | --- |
 | Bundled Debian Trixie ARM64 rootfs | ALS local bridge for app capabilities |
-| First-launch checksum and extraction | Optional Git, SSH, XFCE, VNC and noVNC plugins |
+| Verified, staged, validated extraction | Optional Git, SSH, XFCE, VNC and noVNC plugins |
 | Flutter terminal with English and Chinese UI | Plugin manager, themes, and richer terminal UI |
+| Stable preview signing and adaptive icon | Release signing backed by repository secrets |
+| In-app licence and privacy screens | Exportable logs and diagnostics |
 
 The plugin ecosystem, ALS/MCP integration, Shizuku capabilities, and desktop
 tools are **planned**, not yet available in this milestone.
@@ -59,8 +99,31 @@ tools are **planned**, not yet available in this milestone.
 1. Build a Debian Trixie ARM64 root filesystem and package the pinned Termux
    PRoot runtime.
 2. Bundle both in an Android APK for Android 12+ (`arm64-v8a`).
-3. On first launch, verify the rootfs checksum, extract it, and open an
-   interactive terminal.
+3. On first launch, verify the rootfs checksum, extract it with visible
+   progress, validate critical paths, and open an interactive terminal.
+
+<a id="runtime-pipeline"></a>
+
+## Runtime pipeline
+
+The Android host owns preparation, and the Flutter side only renders progress.
+
+1. **Verify.** `assets/runtime/rootfs-arm64.tar` is streamed to the cache
+   directory while its SHA-256 is compared against the bundled checksum. The
+   cached copy is deleted afterwards.
+2. **Extract.** The archive is unpacked with Android's `toybox tar` into
+   `.rootfs-staging` next to the target directory. Verbose entries are counted
+   and reported to Dart, and the last lines are kept for diagnostics.
+3. **Validate.** `etc/ankoo-release`, `etc/passwd`, `etc/group`, `bin/bash`,
+   `usr/bin/env`, `usr/bin/apt`, `usr/bin/dpkg`, and `var/lib/dpkg/status` must
+   exist, and at least 500 entries must have been restored.
+4. **Install.** The staging directory replaces the target only after all checks
+   pass, so an interrupted extraction never leaves a half-installed rootfs.
+5. **Boot.** PRoot binds the host `/dev`, `/proc`, and `/sys` and starts
+   `/bin/bash --login` with the app-private home directory.
+
+Progress is delivered over `com.ux459.ankoo/runtime_progress`; the terminal
+starts once `prepareRuntime` returns the runtime paths.
 
 ## Build from source
 
@@ -79,24 +142,63 @@ cd ..
 python3 tooling/prepare_android.py
 cd app
 flutter pub get
+flutter analyze --fatal-infos
 flutter test
 flutter build apk --debug --target-platform android-arm64
 ```
 
-Generated rootfs and native runtime assets are build artifacts and are not
-committed. The workflow in `.github/workflows/build.yml` builds the runtime and
-APK on pushes, pull requests, and manual dispatch.
+`tooling/prepare_android.py` copies the Android host sources, the launcher icon
+resources, the preview keystore, the decompressed rootfs, and the PRoot
+libraries, then patches `build.gradle.kts` for Android 12, native library
+extraction, and signing. Generated assets are build artifacts and are not
+committed.
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="preview-signing"></a>
+
+## Preview signing
+
+| Item | Value |
+| --- | --- |
+| Keystore | `app/native/android/signing/ankoo-preview.p12` |
+| Alias | `ankoo-preview` |
+| Password | `ankoo-preview` |
+| Certificate | `CN=AnKoo Preview, O=AnKoo, C=CN` |
+| SHA-256 | `83:08:52:23:DC:9A:46:0D:67:3C:BD:AE:84:BA:59:14:16:6A:45:44:9E:68:D2:71:4D:A6:73:CB:71:59:20:41` |
+
+The key is committed on purpose: the technical preview must be installable over
+the previous build, and a per-run debug keystore breaks that. CI compares the
+built APK certificate against
+`app/native/android/signing/ankoo-preview.sha256`, so any drift fails the
+build. **This key is public and must never be used for a production release.**
+Production signing will move to repository secrets, and the fingerprint will be
+published with that release.
+
+Builds up to `0.1.0+2` used ephemeral debug keys, so upgrading from them may
+still require uninstalling the old preview. Uninstalling removes app-private
+data, including the extracted Linux environment and your files.
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+## Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| `RUNTIME_PREPARATION_FAILED` with checksum text | The APK asset is corrupt; reinstall a downloaded build instead of a locally modified one. |
+| Extraction fails with `Operation not permitted` | The APK contains a rootfs built before the `/dev` and hard-link fix; use build 3 or newer. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | The installed preview was signed with an older key; back up the home directory, then uninstall the old preview. |
+| `apt` cannot reach a mirror | The app only has `INTERNET`; check device connectivity, then run `apt update` again in the terminal. |
+| Terminal opens but commands are missing | Extraction validation failed earlier; retry from the startup screen and check the reported stage. |
 
 ## Repository map
 
 ```text
 app/                 Flutter application and Android host
-modules/engine/      Runtime paths and shared engine contracts
-modules/ui/          Flutter terminal and startup UI
+modules/engine/      Runtime paths, progress contract, and shared engine types
+modules/ui/          Flutter terminal, startup, and legal screens
 runtime/             Debian rootfs and Termux PRoot build
-tooling/             Android project preparation
+tooling/             Android project preparation and APK verification
 docs/assets/         README logo and illustrations
 ```
 
@@ -105,17 +207,16 @@ docs/assets/         README logo and illustrations
 The combined application is distributed under **AGPL-3.0**. The independently
 implemented Engine and UI modules are MIT-licensed. Debian packages and
 third-party runtime components retain their respective licenses and notices;
-see [`LICENSES.md`](LICENSES.md) ([中文](LICENSES.zh.md)).
+see [`LICENSES.md`](LICENSES.md) ([中文](LICENSES.zh.md)). The licence agreement
+and privacy policy are also available inside the app under **Legal &
+agreements**.
 
 ## Versioning and releases
 
 AnKoo is in a long-running breaking-change RC phase. Keep `MAJOR.MINOR` fixed
 at `0.1` and advance `PATCH` for each product iteration. The current technical
-preview, build 2, is available from the
-[Releases page](https://github.com/ux459/AnKoo/releases). It fixes first-launch
-rootfs loading and long-press text selection. The APK is debug-signed; its
-signing key is not stable between builds, so installing a later build may
-require uninstalling this preview first. See
+preview is build 3 (`0.1.0+3`) and is available from the
+[Releases page](https://github.com/ux459/AnKoo/releases). See
 [`docs/release-versioning.md`](docs/release-versioning.md)
 ([中文](docs/release-versioning.zh.md)) for version, Android build-number,
 title, and release-notes conventions.

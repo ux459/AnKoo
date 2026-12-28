@@ -7,8 +7,10 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">下载技术预览版 · Download the technical preview</a></p>
   <p>
     <a href="#关于-ankoo">项目简介</a> ·
-    <a href="#首个里程碑">里程碑</a> ·
+    <a href="#build-3-修复了什么">Build 3</a> ·
+    <a href="#运行时流程">运行流程</a> ·
     <a href="#从源码构建">构建</a> ·
+    <a href="#预览版签名">签名</a> ·
     <a href="#版本与发行">版本与发行</a>
   </p>
   <p>
@@ -16,6 +18,7 @@
     <img src="https://img.shields.io/badge/platform-Android%2012%2B-62D6A8?style=flat&logo=android&logoColor=white" alt="Android 12 及以上">
     <img src="https://img.shields.io/badge/architecture-arm64--v8a-54B8D9?style=flat" alt="arm64-v8a">
     <img src="https://img.shields.io/badge/app%20UI-English%20%7C%20Chinese-B8FFE0?style=flat" alt="应用界面支持中英文">
+    <img src="https://img.shields.io/badge/licence-AGPL--3.0-9AA7B3?style=flat" alt="AGPL-3.0">
   </p>
 </div>
 
@@ -27,12 +30,37 @@ AnKoo 是一个面向 Android 手机的 Debian 衍生 Linux 环境。它结合�
 Debian rootfs、Termux PRoot 与 Flutter 宿主应用，让熟悉的 Linux Shell 进入手机。
 
 首个里程碑先做好一件事：**安装后离线首次启动，并进入可用的 Shell**。
-APK 内置 ARM64 文件系统；首次启动时会校验完整性，并解压到应用私有目录。
-基础工具可离线使用；更新软件索引或通过 `apt` 安装软件需要网络。
+APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用私有目录，检查关键
+路径后再打开终端。基础工具可离线使用；更新软件索引或通过 `apt` 安装软件需要网络。
 
-> **项目状态：**仍处于早期开发阶段。首次启动运行时与终端已搭建并通过 CI
-> 检查，仍需在 Android 设备上验证实际运行情况。PRoot 提供用户态运行环境，
-> **不构成安全隔离边界**。
+> **项目状态：**仍处于早期开发阶段。运行时流程、终端、启动图标、签名与应用内
+> 法律界面已搭建并通过 CI 检查，仍需在 Android 设备上验证实际运行情况。PRoot
+> 提供用户态运行环境，**不构成安全隔离边界**。
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="build-3-修复了什么"></a>
+
+## Build 3 修复了什么
+
+技术预览 Build 3（`0.1.0+3`）替代 Build 2，逐项修复了上一版反馈的问题：
+
+- **复制不再崩溃。** Material 组件改用 `material_ui` 提供的本地化代理，
+  并用 `MaterialUiCompatibilityBridge` 为终端组件补齐旧版主题与本地化。启动页
+  与终端中的长按选择、复制均正常。
+- **解压不再是“一把梭”的单次 `tar`。** 镜像先校验，再解压到暂存目录，做完整性
+  检查后原子替换；界面会显示当前阶段、校验字节进度与已还原条目数。
+- **镜像不再包含设备节点与硬链接。** Android 应用以非 root 身份解压，
+  `./dev/*` 与 `perl` 之类的硬链接曾直接报 `Operation not permitted`。运行时
+  构建现在排除 `/dev`、`/proc`、`/sys`、`/run` 内容并展开硬链接；
+  `tooling/verify_android_apk.py` 会在后续构建中拒绝这两类条目。
+- **启动器有 AnKoo 图标。** 生成的 Android 宿主不再丢失 `android:icon`，深色
+  自适应图标（终端提示符图形）会打包进 APK。
+- **所有构建共用一个签名密钥。** 预览密钥存放在
+  `app/native/android/signing/`，debug 与 release 构建都用它签名，CI 在构建后
+  校验 APK 证书指纹。
+- **新增法律界面。** 启动页与终端菜单都能打开中英文许可协议与用户隐私协议；
+  同时关闭了应用备份，使隐私协议的表述与清单一致。
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -41,8 +69,10 @@ APK 内置 ARM64 文件系统；首次启动时会校验完整性，并解压到
 | 当前 | 后续规划 |
 | --- | --- |
 | 内置 Debian Trixie ARM64 rootfs | 提供手机能力的 ALS 本地桥接 |
-| 首次启动校验并解压 | Git、SSH、XFCE、VNC、noVNC 等可选插件 |
+| 校验、暂存、校验后原子安装的解压流程 | Git、SSH、XFCE、VNC、noVNC 等可选插件 |
 | 支持中英文界面的 Flutter 终端 | 插件管理、主题与更丰富的终端界面 |
+| 稳定的预览签名与自适应图标 | 基于仓库 Secrets 的正式发行签名 |
+| 应用内许可协议与隐私协议 | 日志导出与诊断信息 |
 
 插件系统、ALS/MCP 集成、Shizuku 能力与桌面工具均为**后续规划**，尚未包含
 在当前里程碑中。
@@ -55,7 +85,28 @@ APK 内置 ARM64 文件系统；首次启动时会校验完整性，并解压到
 
 1. 构建 Debian Trixie ARM64 rootfs，并打包固定版本的 Termux PRoot 运行时。
 2. 将二者打包进面向 Android 12+（`arm64-v8a`）的 APK。
-3. 首次启动时校验 rootfs、完成解压并打开交互式终端。
+3. 首次启动时校验 rootfs、带进度解压、校验关键路径，然后打开交互式终端。
+
+<a id="运行时流程"></a>
+
+## 运行时流程
+
+准备流程由 Android 宿主负责，Flutter 只渲染状态与进度。
+
+1. **校验。** `assets/runtime/rootfs-arm64.tar` 流式写入缓存目录，同时比对内置
+   的 SHA-256；校验结束后删除缓存副本。
+2. **解压。** 使用 Android 的 `toybox tar` 解压到目标目录旁的
+   `.rootfs-staging`，统计详细条目并回传进度，只保留最后几行用于诊断。
+3. **校验结果。** 要求存在 `etc/ankoo-release`、`etc/passwd`、`etc/group`、
+   `bin/bash`、`usr/bin/env`、`usr/bin/apt`、`usr/bin/dpkg` 与
+   `var/lib/dpkg/status`，且至少还原 500 个条目。
+4. **安装。** 全部检查通过后才用暂存目录替换目标目录，中断的解压不会留下
+   半成品环境。
+5. **启动。** PRoot 绑定宿主 `/dev`、`/proc`、`/sys`，并以应用私有 home 启动
+   `/bin/bash --login`。
+
+进度通过 `com.ux459.ankoo/runtime_progress` 事件通道发送；`prepareRuntime`
+返回运行时路径后进入终端。
 
 ## 从源码构建
 
@@ -74,23 +125,58 @@ cd ..
 python3 tooling/prepare_android.py
 cd app
 flutter pub get
+flutter analyze --fatal-infos
 flutter test
 flutter build apk --debug --target-platform android-arm64
 ```
 
-生成的 rootfs 与原生运行时资源属于构建产物，不提交到仓库。
-`.github/workflows/build.yml` 会在推送、Pull Request 和手动触发时构建运行时与 APK。
+`tooling/prepare_android.py` 会复制 Android 宿主源码、启动图标资源、预览签名
+密钥、解压后的 rootfs 与 PRoot 库，并改写 `build.gradle.kts` 以设置 Android 12、
+原生库解压方式与签名配置。rootfs 与原生运行时资源属于构建产物，不提交到仓库。
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="预览版签名"></a>
+
+## 预览版签名
+
+| 项目 | 值 |
+| --- | --- |
+| 密钥库 | `app/native/android/signing/ankoo-preview.p12` |
+| Alias | `ankoo-preview` |
+| 密码 | `ankoo-preview` |
+| 证书 | `CN=AnKoo Preview, O=AnKoo, C=CN` |
+| SHA-256 | `83:08:52:23:DC:9A:46:0D:67:3C:BD:AE:84:BA:59:14:16:6A:45:44:9E:68:D2:71:4D:A6:73:CB:71:59:20:41` |
+
+该密钥被有意提交：技术预览必须能覆盖安装旧版本，而每次运行临时生成的 debug
+密钥做不到这一点。CI 会把构建出的 APK 证书与
+`app/native/android/signing/ankoo-preview.sha256` 比对，出现漂移即失败。
+**该密钥是公开的，绝不能用于正式发行。** 正式签名将迁移到仓库 Secrets，并在
+对应发行说明中公布指纹。
+
+`0.1.0+2` 及更早的构建使用临时 debug 密钥，从它们升级时可能仍需先卸载旧预览版。
+卸载会删除应用私有数据，包括已解压的 Linux 环境与用户文件。
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+## 常见问题
+
+| 现象 | 处理方式 |
+| --- | --- |
+| `RUNTIME_PREPARATION_FAILED` 并提示校验失败 | APK 内置资源已损坏，请重新下载官方构建，不要使用被修改过的 APK。 |
+| 解压报 `Operation not permitted` | 使用的是修复前的 rootfs 构建，请换用 Build 3 或更新版本。 |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | 已安装的预览版由旧密钥签名；先备份 home 目录，再卸载旧预览版。 |
+| `apt` 无法连接镜像 | 应用只声明 `INTERNET` 权限；检查网络后在终端重新执行 `apt update`。 |
+| 终端能打开但命令缺失 | 之前的解压校验未通过；在启动页重试，并查看显示的阶段信息。 |
 
 ## 仓库结构
 
 ```text
 app/                 Flutter 应用与 Android 宿主
-modules/engine/      运行时路径与共享引擎契约
-modules/ui/          Flutter 终端与启动界面
+modules/engine/      运行时路径、进度契约与共享引擎类型
+modules/ui/          Flutter 终端、启动界面与法律界面
 runtime/             Debian rootfs 与 Termux PRoot 构建
-tooling/             Android 工程准备工具
+tooling/             Android 工程准备与 APK 校验
 docs/assets/         README 标志与插图
 ```
 
@@ -98,15 +184,14 @@ docs/assets/         README 标志与插图
 
 AnKoo 组合应用以 **AGPL-3.0** 发布；独立实现的 Engine 与 UI 模块采用 MIT
 许可证。Debian 软件包及第三方运行时组件遵循各自的许可证并保留版权声明，
-详见 [`LICENSES.zh.md`](LICENSES.zh.md)（[English](LICENSES.md)）。
+详见 [`LICENSES.zh.md`](LICENSES.zh.md)（[English](LICENSES.md)）。应用内的
+**法律与协议**页面同样提供许可协议与用户隐私协议。
 
 ## 版本与发行
 
 AnKoo 将长期处于允许破坏性变更的 RC 阶段，`MAJOR.MINOR` 暂定保持 `0.1`，
-每次产品迭代递增 `PATCH`。当前技术预览版 Build 2 可在
-[GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载，修复了首次启动
-rootfs 加载和长按选择文本的问题。APK 使用 CI Debug 签名，签名密钥不会在不同构建间
-保持一致；安装后续版本可能需要先卸载此版。尚未配置稳定的发布签名。
+每次产品迭代递增 `PATCH`。当前技术预览版为 Build 3（`0.1.0+3`），可在
+[GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载。
 版本号、Android build number、标题与发行说明约定见
 [`docs/release-versioning.zh.md`](docs/release-versioning.zh.md)
 （[English](docs/release-versioning.md)）。

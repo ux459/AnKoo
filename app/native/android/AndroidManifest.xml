@@ -3,7 +3,10 @@
 
     <application
         android:name="${applicationName}"
-        android:label="AnKoo">
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="AnKoo"
+        android:roundIcon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"
             android:exported="true"

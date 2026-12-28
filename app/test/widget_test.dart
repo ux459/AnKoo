@@ -4,7 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 class FailingRuntimeProvider implements RuntimeProvider {
   @override
-  Future<RuntimePaths> prepare() async {
+  Future<RuntimePaths> prepare({
+    void Function(RuntimeProgress progress)? onProgress,
+  }) async {
     throw Exception('Runtime asset is unavailable.');
   }
 }
@@ -29,5 +31,21 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opens the licence agreement and privacy policy', (tester) async {
+    await tester.pumpWidget(
+      AnKooApp(runtimeProvider: FailingRuntimeProvider()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Legal & agreements'));
+    await tester.pumpAndSettle();
+    expect(find.text('AnKoo Licence Agreement'), findsOneWidget);
+    expect(find.text('AnKoo Privacy Policy'), findsOneWidget);
+
+    await tester.tap(find.text('AnKoo Licence Agreement'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('AGPL-3.0'), findsWidgets);
   });
 }

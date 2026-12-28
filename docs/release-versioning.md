@@ -25,16 +25,29 @@ AnKoo is expected to remain in a breaking-change RC phase for a while:
   only when issuing another candidate for the same patch.
 - Increase the `+ANDROID_BUILD` number for every APK distributed to testers.
 
-The initial preview used build number 1 (`0.1.0+1`); its rootfs packaging fix is
-build number 2 (`0.1.0+2`). Therefore, the first RC must use at least build
-number 3, for example `0.1.1-rc.1+3`. If the same candidate needs another build,
-use `0.1.1-rc.2+4`.
+The initial preview used build number 1 (`0.1.0+1`); its rootfs packaging fix was
+build 2 (`0.1.0+2`), and the extraction, signing, icon, and legal-screen fixes
+are build 3 (`0.1.0+3`). Therefore, the first RC must use at least build number
+4, for example `0.1.1-rc.1+4`. If the same candidate needs another build, use
+`0.1.1-rc.2+5`.
 
-`0.1.0+2` is the current technical-preview update, not an RC. Do not change it
+`0.1.0+3` is the current technical-preview update, not an RC. Do not change it
 just to produce routine CI debug artifacts; update it when cutting the next
-candidate or release. The preview is distributed from GitHub Releases, but its
-CI debug signing key is not stable across builds; users may need to uninstall
-it before installing another build.
+candidate or release. Preview builds are signed with the committed key in
+`app/native/android/signing/`, so a later preview installs over an earlier one
+and CI verifies the certificate fingerprint after every build.
+
+## Signing keys
+
+- `app/native/android/signing/ankoo-preview.p12` is the public technical-preview
+  key. It is committed so reproducible builds stay updateable, and it must never
+  sign a production release.
+- `app/native/android/signing/ankoo-preview.sha256` holds the expected
+  certificate fingerprint. The build workflow fails when the produced APK does
+  not match it.
+- Production releases will use a key supplied through repository secrets. When
+  that key is introduced, document its fingerprint in the matching release
+  notes and keep the preview key separate.
 
 ## Release title and notes
 
@@ -56,7 +69,7 @@ describes. A future release workflow should validate that the tag matches
 and allow optional environment-variable overrides only for one-off manual
 corrections.
 
-The current workflow creates CI APK artifacts; the initial preview was
-published separately as a GitHub prerelease. Configure and verify a persistent
-release signing key before issuing an updateable RC or stable release. Do not
-present a CI debug APK as a stable release.
+The current workflow creates CI APK artifacts and verifies the preview
+signature. Before issuing an updateable RC or a stable release, configure and
+verify a persistent release signing key from repository secrets and publish its
+fingerprint. Do not present a preview-signed APK as a stable release.
