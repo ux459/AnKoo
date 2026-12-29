@@ -80,3 +80,68 @@ jobs:
           name: ankoo-android-arm64-debug
           path: app/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
+
+  release:
+    name: Publish technical preview release
+    runs-on: ubuntu-24.04
+    needs: android
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ankoo-android-arm64-debug
+          path: release-apk
+      - name: Prepare release metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version:[[:space:]]*//p' app/pubspec.yaml | head -n 1 | tr -d '[:space:]')"
+          if [ -z "$VERSION" ]; then
+            echo "::error::app/pubspec.yaml has no version"
+            exit 1
+          fi
+          TAG="v$VERSION"
+          NOTES="release/notes/$TAG.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "::error::Missing release notes: $NOTES"
+            exit 1
+          fi
+          test -f release-apk/app-debug.apk
+          ASSET="ankoo-$TAG-arm64-debug.apk"
+          cp release-apk/app-debug.apk "$ASSET"
+          BODY="$(mktemp)"
+          {
+            cat "$NOTES"
+            echo
+            echo "---"
+            echo
+            echo "APK SHA-256: \`$(sha256sum "$ASSET" | cut -d' ' -f1)\`"
+            echo
+            echo "简体中文说明：[release/notes/$TAG.zh.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/release/notes/$TAG.zh.md)"
+          } > "$BODY"
+          {
+            echo "tag=$TAG"
+            echo "asset=$ASSET"
+            echo "body=$BODY"
+          } >> "$GITHUB_OUTPUT"
+      - name: Publish or update the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          ASSET="${{ steps.meta.outputs.asset }}"
+          BODY="${{ steps.meta.outputs.body }}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" --notes-file "$BODY" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$ASSET" \
+              --title "AnKoo $TAG" \
+              --notes-file "$BODY" \
+              --prerelease \
+              --repo "$GITHUB_REPOSITORY"
+          fi

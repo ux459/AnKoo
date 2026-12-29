@@ -56,6 +56,19 @@ number 2（`0.1.0+2`）；解压、签名、图标与法律界面修复版使用
 `app/pubspec.yaml` 一致，并使用对应语言的说明生成 GitHub Release 内容；
 环境变量只用于单次手动修正。
 
-当前工作流会生成 CI APK artifact 并校验预览签名。发布可覆盖安装的 RC 或稳定版
-前，必须通过仓库 Secrets 配置并验证持久的发布签名密钥，并公布其指纹。
+## 自动发布预览版
+
+每次推送到 `main`，在运行时构建、APK 构建、测试、签名校验与 rootfs 校验全部
+通过后，工作流会创建或更新 `app/pubspec.yaml` 对应版本的发行版：
+
+- tag 由 `v` 加应用版本组成，例如 `v0.1.0+3`。
+- `release/notes/<tag>.md` 作为发行说明正文，工作流会在末尾追加 APK 的
+  SHA-256 并链接 `release/notes/<tag>.zh.md`。
+- APK 以 `ankoo-v<version>-arm64-debug.apk` 名称附加到发行版。
+- 使用公开预览密钥签名期间，发行版始终标记为预发行版（prerelease）。
+- 同一版本重复运行会替换资产与正文；要发布新的发行版条目，请递增
+  `app/pubspec.yaml` 中的版本号。
+
+工作流会生成 CI APK artifact、校验预览签名并发布发行版。发布可覆盖安装的 RC 或
+稳定版前，必须通过仓库 Secrets 配置并验证持久的发布签名密钥，并公布其指纹。
 不要将预览签名的 APK 标记为稳定发行版。

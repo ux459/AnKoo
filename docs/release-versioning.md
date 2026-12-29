@@ -69,7 +69,23 @@ describes. A future release workflow should validate that the tag matches
 and allow optional environment-variable overrides only for one-off manual
 corrections.
 
-The current workflow creates CI APK artifacts and verifies the preview
-signature. Before issuing an updateable RC or a stable release, configure and
-verify a persistent release signing key from repository secrets and publish its
-fingerprint. Do not present a preview-signed APK as a stable release.
+## Automated preview releases
+
+Every push to `main` publishes or updates the release for the version in
+`app/pubspec.yaml` once the runtime, APK build, tests, signature check, and
+rootfs verification pass:
+
+- The tag is `v` plus the app version, for example `v0.1.0+3`.
+- `release/notes/<tag>.md` becomes the release body; the job appends the APK
+  SHA-256 and links `release/notes/<tag>.zh.md`.
+- The APK is attached as `ankoo-v<version>-arm64-debug.apk`.
+- Releases stay marked as prereleases while they are signed with the public
+  preview key.
+- Re-running the workflow for the same version replaces the asset and body;
+  advance the version in `app/pubspec.yaml` to publish a new release entry.
+
+The workflow creates CI APK artifacts, verifies the preview signature, and
+publishes the release. Before issuing an updateable RC or a stable release,
+configure and verify a persistent release signing key from repository secrets
+and publish its fingerprint. Do not present a preview-signed APK as a stable
+release.
