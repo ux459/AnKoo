@@ -41,8 +41,10 @@ const (
 	tokenFileName     = "token"
 	auditFileName     = "audit.jsonl"
 	shellPath         = "/bin/bash"
-	defaultWorkingDir = "/root"
 )
+
+// defaultWorkingDir is a variable so tests can simulate a runtime without it.
+var defaultWorkingDir = "/root"
 
 var packageCommand = regexp.MustCompile(`\b(apt|apt-get)\s+(install|remove|purge|upgrade|dist-upgrade)\b`)
 var dpkgCommand = regexp.MustCompile(`\bdpkg\s+(-i|--install|-r|--remove)\b`)
@@ -354,14 +356,32 @@ func approvalReason(command string) string {
 }
 
 func workingDirectory(requested string) string {
-	if requested == "" || !filepath.IsAbs(requested) {
-		return defaultWorkingDir
+	candidates := make([]string, 0, 2)
+	if requested != "" && filepath.IsAbs(requested) {
+		candidates = append(candidates, requested)
 	}
-	info, err := os.Stat(requested)
+	candidates = append(candidates, defaultWorkingDir)
+	for _, directory := range candidates {
+		if accessibleDirectory(directory) {
+			return directory
+		}
+	}
+	// Fall back to the process working directory; `exec` with an empty Dir
+	// inherits it, which keeps the service usable outside AnKooOS.
+	return ""
+}
+
+func accessibleDirectory(path string) bool {
+	info, err := os.Stat(path)
 	if err != nil || !info.IsDir() {
-		return defaultWorkingDir
+		return false
 	}
-	return requested
+	handle, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	_ = handle.Close()
+	return true
 }
 
 func readOSName() string {

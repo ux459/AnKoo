@@ -108,15 +108,28 @@ func TestStatus(t *testing.T) {
 	}
 }
 
+func execPayload(t *testing.T, values map[string]any) string {
+	t.Helper()
+	data, err := json.Marshal(values)
+	if err != nil {
+		t.Fatalf("marshal exec payload: %v", err)
+	}
+	return string(data)
+}
+
 func TestExecRunsCommandAndAudits(t *testing.T) {
 	server := newTestServer(t)
+	workDir := t.TempDir()
 	response, payload := doRequest(
 		t,
 		server,
 		http.MethodPost,
 		"/v1/exec",
 		testToken,
-		`{"command":"echo hello-ankoo"}`,
+		execPayload(t, map[string]any{
+			"command": "echo hello-ankoo",
+			"cwd":     workDir,
+		}),
 	)
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.StatusCode)
@@ -187,7 +200,11 @@ func TestExecTimesOut(t *testing.T) {
 		http.MethodPost,
 		"/v1/exec",
 		testToken,
-		`{"command":"sleep 5","timeoutSeconds":1}`,
+		execPayload(t, map[string]any{
+			"command":        "sleep 5",
+			"cwd":            t.TempDir(),
+			"timeoutSeconds": 1,
+		}),
 	)
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, want 200", response.StatusCode)
@@ -201,6 +218,57 @@ func TestExecTimesOut(t *testing.T) {
 	}
 	if result.ExitCode == 0 {
 		t.Fatal("timed out command should not report exit code 0")
+	}
+}
+
+func TestExecUsesAUsableWorkingDirectory(t *testing.T) {
+	server := newTestServer(t)
+	response, payload := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/exec",
+		testToken,
+		`{"command":"pwd"}`,
+	)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.StatusCode)
+	}
+	var result execResponse
+	if err := json.Unmarshal(payload, &result); err != nil {
+		t.Fatalf("decode exec: %v", err)
+	}
+	if result.ExitCode != 0 {
+		t.Fatalf("exitCode = %d, want 0 (%s)", result.ExitCode, result.Output)
+	}
+	if strings.TrimSpace(result.Output) == "" {
+		t.Fatal("expected the working directory in the output")
+	}
+}
+
+func TestExecFallsBackWhenDefaultDirectoryIsMissing(t *testing.T) {
+	previous := defaultWorkingDir
+	defaultWorkingDir = "/ankoo-missing-working-directory"
+	t.Cleanup(func() { defaultWorkingDir = previous })
+
+	server := newTestServer(t)
+	response, payload := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/exec",
+		testToken,
+		`{"command":"pwd"}`,
+	)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.StatusCode)
+	}
+	var result execResponse
+	if err := json.Unmarshal(payload, &result); err != nil {
+		t.Fatalf("decode exec: %v", err)
+	}
+	if result.ExitCode != 0 {
+		t.Fatalf("exitCode = %d, want 0 (%s)", result.ExitCode, result.Output)
 	}
 }
 
