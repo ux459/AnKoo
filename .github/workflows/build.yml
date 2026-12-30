@@ -18,7 +18,12 @@ jobs:
       - name: Install rootfs build tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes debootstrap dpkg-dev
+          sudo apt-get install --yes debootstrap dpkg-dev golang-go
+      - name: Test the Agent Local Service
+        run: |
+          cd services/als
+          go vet ./...
+          go test ./...
       - name: Build AnKoo Debian and Termux PRoot assets
         run: runtime/build-runtime.sh
       - uses: actions/upload-artifact@v4

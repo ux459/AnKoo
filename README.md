@@ -7,8 +7,10 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">Download the technical preview · 下载技术预览版</a></p>
   <p>
     <a href="#about-ankoo">About</a> ·
+    <a href="#whats-new-in-build-5">Build 5</a> ·
     <a href="#whats-new-in-build-4">Build 4</a> ·
     <a href="#what-build-3-fixes">Build 3</a> ·
+    <a href="#agent-local-service">ALS</a> ·
     <a href="#runtime-pipeline">Runtime</a> ·
     <a href="#build-from-source">Build</a> ·
     <a href="#preview-signing">Signing</a> ·
@@ -42,6 +44,51 @@ available offline; refreshing package indexes and installing software with
 > signing, and in-app legal screens are in place and CI-tested; behaviour still
 > needs validation on real Android hardware. PRoot provides a userspace
 > environment, **not a security boundary**.
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="whats-new-in-build-5"></a>
+
+## What's new in build 5
+
+Technical preview build 5 (`0.1.2+5`) adds the first layer of the agent
+runtime, the **Agent Local Service**:
+
+- **`alsd` ships inside the image.** A static Go binary, rebuilt into
+  `ankoo-debian-trixie-arm64-v4`, listens on loopback with a per-install bearer
+  token and exposes `status`, `exec`, and `audit`.
+- **Every command is audited.** `/root/.als/audit.jsonl` records the decision,
+  exit code, duration, and output size for each call.
+- **Dangerous commands wait for approval.** Destructive and package-changing
+  commands return `requiresApproval` with a reason instead of running; the
+  approval UI is the next milestone.
+- **Environment status in the app.** The terminal menu shows the service
+  version, AnKooOS release, uptime, memory, and the latest audit entries, and
+  starts `alsd` automatically when a terminal opens.
+- **`alsc` for manual checks.** A tiny client inside the container wraps the
+  token and port: `alsc status`, `alsc audit`.
+
+See [`docs/als.md`](docs/als.md) ([中文](docs/als.zh.md)) for the protocol,
+limits, and approval policy.
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="agent-local-service"></a>
+
+## Agent Local Service
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/status` | Service version, AnKooOS release, architecture, uptime, memory |
+| `POST /v1/exec` | Run one shell command with `cwd` and timeout, return exit code and output |
+| `GET /v1/audit` | Recent audit entries from `/root/.als/audit.jsonl` |
+
+`alsd` binds to `127.0.0.1:0`, writes `/root/.als/endpoint.json` with its port
+and a 32-byte token, and requires `Authorization: Bearer <token>` on every
+request. PRoot is still a userspace environment, **not a security boundary**:
+`exec` runs as root inside the container, so the approval policy refuses
+recursive deletes, disk writes, power changes, package changes, and
+download-into-shell commands until an approval flow exists.
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -107,7 +154,8 @@ issue reported against the previous preview:
 
 | Today | Next |
 | --- | --- |
-| Bundled Debian Trixie ARM64 rootfs | ALS local bridge for app capabilities |
+| Bundled Debian Trixie ARM64 rootfs | Approval flow for dangerous agent actions |
+| ALS status, exec, and audit over loopback | Supervisor with restarts and task tracking |
 | Verified, staged, validated extraction | Optional Git, SSH, XFCE, VNC and noVNC plugins |
 | Flutter terminal with English and Chinese UI | Plugin manager, themes, and richer terminal UI |
 | Stable preview signing and adaptive icon | Release signing backed by repository secrets |
@@ -224,7 +272,8 @@ data, including the extracted Linux environment and your files.
 ```text
 app/                 Flutter application and Android host
 modules/engine/      Runtime paths, progress contract, and shared engine types
-modules/ui/          Flutter terminal, startup, and legal screens
+modules/ui/          Flutter terminal, startup, legal, and status screens
+services/als/        Agent Local Service (Go, shipped inside the image)
 runtime/             Debian rootfs and Termux PRoot build
 tooling/             Android project preparation and APK verification
 docs/assets/         README logo and illustrations
@@ -243,7 +292,7 @@ agreements**.
 
 AnKoo is in a long-running breaking-change RC phase. Keep `MAJOR.MINOR` fixed
 at `0.1` and advance `PATCH` for each product iteration. The current technical
-preview is build 4 (`0.1.1+4`) and is available from the
+preview is build 5 (`0.1.2+5`) and is available from the
 [Releases page](https://github.com/ux459/AnKoo/releases). See
 [`docs/release-versioning.md`](docs/release-versioning.md)
 ([中文](docs/release-versioning.zh.md)) for version, Android build-number,

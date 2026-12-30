@@ -29,6 +29,9 @@ class AnKooStrings {
 
   String get tips => _pick('Tips', '小提示');
 
+  String get environmentStatus =>
+      _pick('Environment status', '环境状态');
+
   String verifyingImage(int percent) => _pick(
         'Verifying the Debian image… $percent%',
         '正在校验 Debian 镜像完整性… $percent%',

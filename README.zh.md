@@ -7,8 +7,10 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">下载技术预览版 · Download the technical preview</a></p>
   <p>
     <a href="#关于-ankoo">项目简介</a> ·
+    <a href="#build-5-新增了什么">Build 5</a> ·
     <a href="#build-4-新增了什么">Build 4</a> ·
     <a href="#build-3-修复了什么">Build 3</a> ·
+    <a href="#agent-local-service">ALS</a> ·
     <a href="#运行时流程">运行流程</a> ·
     <a href="#从源码构建">构建</a> ·
     <a href="#预览版签名">签名</a> ·
@@ -38,6 +40,45 @@ APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用
 > **项目状态：**仍处于早期开发阶段。运行时流程、终端、启动图标、签名与应用内
 > 法律界面已搭建并通过 CI 检查，仍需在 Android 设备上验证实际运行情况。PRoot
 > 提供用户态运行环境，**不构成安全隔离边界**。
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="build-5-新增了什么"></a>
+
+## Build 5 新增了什么
+
+技术预览 Build 5（`0.1.2+5`）加入 Agent 运行时的第一层：**Agent Local Service**。
+
+- **镜像内置 `alsd`。** 静态 Go 单二进制随 `ankoo-debian-trixie-arm64-v4` 一起
+  发布，只监听回环地址，使用每次安装随机生成的 Bearer Token，提供 `status`、
+  `exec`、`audit`。
+- **每条命令都有审计。** `/root/.als/audit.jsonl` 记录决策、退出码、耗时与
+  输出大小。
+- **危险命令先等审批。** 破坏性与装包类命令返回 `requiresApproval` 与原因而不
+  执行；审批界面是下一个里程碑。
+- **应用内环境状态。** 终端菜单展示服务版本、AnKooOS 发行版、运行时长、内存与
+  最近审计记录，并在打开终端时自动启动 `alsd`。
+- **`alsc` 手动检查。** 容器内的轻量客户端自动带上 Token 与端口：
+  `alsc status`、`alsc audit`。
+
+协议、限制与审批策略见 [`docs/als.zh.md`](docs/als.zh.md)（[English](docs/als.md)）。
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="agent-local-service"></a>
+
+## Agent Local Service
+
+| 接口 | 用途 |
+| --- | --- |
+| `GET /v1/status` | 服务版本、AnKooOS 发行版、架构、运行时长、内存 |
+| `POST /v1/exec` | 执行一条命令，支持 `cwd` 与超时，返回退出码与输出 |
+| `GET /v1/audit` | 读取 `/root/.als/audit.jsonl` 的最近记录 |
+
+`alsd` 绑定 `127.0.0.1:0`，把端口与 32 字节 Token 写入
+`/root/.als/endpoint.json`，每个请求都需要 `Authorization: Bearer <token>`。
+PRoot 仍是用户态运行环境，**不是安全边界**：`exec` 在容器内以 root 运行，因此
+审批流程落地前，递归删除、磁盘写入、电源操作、装包与“下载即执行”都会被拒绝。
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -90,7 +131,8 @@ APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用
 
 | 当前 | 后续规划 |
 | --- | --- |
-| 内置 Debian Trixie ARM64 rootfs | 提供手机能力的 ALS 本地桥接 |
+| 内置 Debian Trixie ARM64 rootfs | 危险操作的审批流程 |
+| 回环上的 ALS status / exec / audit | 带重启与任务跟踪的 Supervisor |
 | 校验、暂存、校验后原子安装的解压流程 | Git、SSH、XFCE、VNC、noVNC 等可选插件 |
 | 支持中英文界面的 Flutter 终端 | 插件管理、主题与更丰富的终端界面 |
 | 稳定的预览签名与自适应图标 | 基于仓库 Secrets 的正式发行签名 |
@@ -198,7 +240,8 @@ flutter build apk --debug --target-platform android-arm64
 ```text
 app/                 Flutter 应用与 Android 宿主
 modules/engine/      运行时路径、进度契约与共享引擎类型
-modules/ui/          Flutter 终端、启动界面与法律界面
+modules/ui/          Flutter 终端、启动、法律与环境状态界面
+services/als/        Agent Local Service（Go，随镜像发布）
 runtime/             Debian rootfs 与 Termux PRoot 构建
 tooling/             Android 工程准备与 APK 校验
 docs/assets/         README 标志与插图
@@ -214,7 +257,7 @@ AnKoo 组合应用以 **AGPL-3.0** 发布；独立实现的 Engine 与 UI 模块
 ## 版本与发行
 
 AnKoo 将长期处于允许破坏性变更的 RC 阶段，`MAJOR.MINOR` 暂定保持 `0.1`，
-每次产品迭代递增 `PATCH`。当前技术预览版为 Build 4（`0.1.1+4`），可在
+每次产品迭代递增 `PATCH`。当前技术预览版为 Build 5（`0.1.2+5`），可在
 [GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载。
 版本号、Android build number、标题与发行说明约定见
 [`docs/release-versioning.zh.md`](docs/release-versioning.zh.md)

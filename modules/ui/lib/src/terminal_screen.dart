@@ -7,11 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:xterm/xterm.dart';
 
+import 'als_status_screen.dart';
+import 'als_supervisor.dart';
 import 'legal_screen.dart';
 import 'strings.dart';
 import 'tips_screen.dart';
 
-enum _TerminalAction { tips, legal }
+enum _TerminalAction { status, tips, legal }
 
 class TerminalScreen extends StatefulWidget {
   const TerminalScreen({super.key, required this.runtime});
@@ -25,6 +27,7 @@ class TerminalScreen extends StatefulWidget {
 class _TerminalScreenState extends State<TerminalScreen> {
   final _terminal = Terminal(maxLines: 10000);
   final _controller = TerminalController();
+  late final AlsSupervisor _als = AlsSupervisor(widget.runtime);
   Pty? _pty;
   StreamSubscription<String>? _output;
 
@@ -37,7 +40,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
     _terminal.onResize = (width, height, pixelWidth, pixelHeight) {
       _pty?.resize(height, width);
     };
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startShell());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startShell();
+      unawaited(_als.ensureRunning());
+    });
   }
 
   void _startShell() {
@@ -80,6 +86,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
   void dispose() {
     _output?.cancel();
     _pty?.kill();
+    _als.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -101,6 +108,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
             icon: const Icon(Icons.more_vert),
             onSelected: (action) {
               switch (action) {
+                case _TerminalAction.status:
+                  Navigator.of(context)
+                      .push(AlsStatusScreen.route(_als));
+                  break;
                 case _TerminalAction.tips:
                   Navigator.of(context).push(TipsScreen.route());
                   break;
@@ -110,6 +121,14 @@ class _TerminalScreenState extends State<TerminalScreen> {
               }
             },
             itemBuilder: (context) => [
+              PopupMenuItem<_TerminalAction>(
+                value: _TerminalAction.status,
+                child: ListTile(
+                  leading: const Icon(Icons.monitor_heart_outlined),
+                  title: Text(strings.environmentStatus),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
               PopupMenuItem<_TerminalAction>(
                 value: _TerminalAction.tips,
                 child: ListTile(

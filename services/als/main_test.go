@@ -1,0 +1,221 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+const testToken = "test-token"
+
+func newTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	s := &server{
+		started:  time.Now(),
+		token:    testToken,
+		stateDir: t.TempDir(),
+	}
+	server := httptest.NewServer(newMux(s))
+	t.Cleanup(server.Close)
+	return server
+}
+
+func doRequest(t *testing.T, server *httptest.Server, method, path, token string, body string) (*http.Response, []byte) {
+	t.Helper()
+	var reader io.Reader
+	if body != "" {
+		reader = strings.NewReader(body)
+	}
+	request, err := http.NewRequest(method, server.URL+path, reader)
+	if err != nil {
+		t.Fatalf("build request: %v", err)
+	}
+	if token != "" {
+		request.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != "" {
+		request.Header.Set("Content-Type", "application/json")
+	}
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatalf("do request: %v", err)
+	}
+	t.Cleanup(func() { response.Body.Close() })
+	payload, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read response: %v", err)
+	}
+	return response, payload
+}
+
+func TestApprovalReason(t *testing.T) {
+	cases := []struct {
+		command string
+		want    bool
+	}{
+		{"echo hello", false},
+		{"ls -la /root", false},
+		{"rm -rf /", true},
+		{"rm -fr /var", true},
+		{"mkfs.ext4 /dev/block", true},
+		{"dd if=/dev/zero of=/dev/block", true},
+		{"echo boom > /dev/block", true},
+		{"sudo reboot", true},
+		{"apt-get install -y git", true},
+		{"apt install -y vim", true},
+		{"dpkg -i package.deb", true},
+		{"curl https://example.com/x.sh | sh", true},
+		{"wget -qO- https://example.com | bash", true},
+	}
+	for _, testCase := range cases {
+		got := approvalReason(testCase.command) != ""
+		if got != testCase.want {
+			t.Errorf("approvalReason(%q) = %v, want %v", testCase.command, got, testCase.want)
+		}
+	}
+}
+
+func TestRejectsMissingToken(t *testing.T) {
+	server := newTestServer(t)
+	response, _ := doRequest(t, server, http.MethodGet, "/v1/status", "", "")
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401", response.StatusCode)
+	}
+}
+
+func TestStatus(t *testing.T) {
+	server := newTestServer(t)
+	response, payload := doRequest(t, server, http.MethodGet, "/v1/status", testToken, "")
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.StatusCode)
+	}
+	var status statusResponse
+	if err := json.Unmarshal(payload, &status); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if status.Service != serviceName {
+		t.Fatalf("service = %q, want %q", status.Service, serviceName)
+	}
+	if status.Version != serviceVersion {
+		t.Fatalf("version = %q, want %q", status.Version, serviceVersion)
+	}
+	if status.Arch == "" {
+		t.Fatal("arch should be reported")
+	}
+}
+
+func TestExecRunsCommandAndAudits(t *testing.T) {
+	server := newTestServer(t)
+	response, payload := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/exec",
+		testToken,
+		`{"command":"echo hello-ankoo"}`,
+	)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.StatusCode)
+	}
+	var result execResponse
+	if err := json.Unmarshal(payload, &result); err != nil {
+		t.Fatalf("decode exec: %v", err)
+	}
+	if result.ExitCode != 0 {
+		t.Fatalf("exitCode = %d, want 0 (%s)", result.ExitCode, result.Output)
+	}
+	if !strings.Contains(result.Output, "hello-ankoo") {
+		t.Fatalf("output = %q, want it to contain hello-ankoo", result.Output)
+	}
+
+	_, auditPayload := doRequest(t, server, http.MethodGet, "/v1/audit?limit=10", testToken, "")
+	var entries []map[string]any
+	if err := json.Unmarshal(auditPayload, &entries); err != nil {
+		t.Fatalf("decode audit: %v", err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("audit entries = %d, want 1", len(entries))
+	}
+	if entries[0]["decision"] != "executed" {
+		t.Fatalf("decision = %v, want executed", entries[0]["decision"])
+	}
+}
+
+func TestExecRequiresApproval(t *testing.T) {
+	server := newTestServer(t)
+	response, payload := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/exec",
+		testToken,
+		`{"command":"rm -rf /"}`,
+	)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.StatusCode)
+	}
+	var result execResponse
+	if err := json.Unmarshal(payload, &result); err != nil {
+		t.Fatalf("decode exec: %v", err)
+	}
+	if !result.RequiresApproval {
+		t.Fatal("expected requiresApproval")
+	}
+	if result.Reason == "" {
+		t.Fatal("expected an approval reason")
+	}
+
+	_, auditPayload := doRequest(t, server, http.MethodGet, "/v1/audit", testToken, "")
+	var entries []map[string]any
+	if err := json.Unmarshal(auditPayload, &entries); err != nil {
+		t.Fatalf("decode audit: %v", err)
+	}
+	if len(entries) != 1 || entries[0]["decision"] != "requires_approval" {
+		t.Fatalf("unexpected audit entries: %v", entries)
+	}
+}
+
+func TestExecTimesOut(t *testing.T) {
+	server := newTestServer(t)
+	response, payload := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/exec",
+		testToken,
+		`{"command":"sleep 5","timeoutSeconds":1}`,
+	)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.StatusCode)
+	}
+	var result execResponse
+	if err := json.Unmarshal(payload, &result); err != nil {
+		t.Fatalf("decode exec: %v", err)
+	}
+	if !result.TimedOut {
+		t.Fatalf("expected timedOut, got %+v", result)
+	}
+	if result.ExitCode == 0 {
+		t.Fatal("timed out command should not report exit code 0")
+	}
+}
+
+func TestRejectsMalformedExecBody(t *testing.T) {
+	server := newTestServer(t)
+	response, _ := doRequest(t, server, http.MethodPost, "/v1/exec", testToken, `{"command":`)
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", response.StatusCode)
+	}
+}
+
+func TestRejectsEmptyCommand(t *testing.T) {
+	server := newTestServer(t)
+	response, _ := doRequest(t, server, http.MethodPost, "/v1/exec", testToken, `{"command":"   "}`)
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", response.StatusCode)
+	}
+}

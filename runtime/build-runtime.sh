@@ -8,7 +8,7 @@ ROOTFS="$WORK/rootfs"
 DEBS="$WORK/termux-debs"
 TERMUX_REPO="https://packages.termux.dev/apt/termux-main"
 SUITE="trixie"
-ROOTFS_VERSION="ankoo-debian-trixie-arm64-v3"
+ROOTFS_VERSION="ankoo-debian-trixie-arm64-v4"
 PROOT_VERSION="5.1.107.106"
 TALLOC_VERSION="2.6.0"
 SHMEM_VERSION="0.7"
@@ -29,7 +29,7 @@ need_command() {
   command -v "$1" >/dev/null 2>&1 || die "missing command: $1"
 }
 
-for command in curl sha256sum dpkg-deb debootstrap tar gzip python3 readelf; do
+for command in curl sha256sum dpkg-deb debootstrap tar gzip python3 readelf go; do
   need_command "$command"
 done
 
@@ -168,6 +168,30 @@ printf '  Packages  %s\n' "${packages:-0}"
 printf '  Sources   %s\n\n' "$(grep -m1 -E '^deb ' /etc/apt/sources.list 2>/dev/null | cut -d' ' -f2)"
 EOF
 sudo chmod 0755 "$ROOTFS/usr/local/bin/ankoo"
+
+# Build the Agent Local Service for the runtime ABI and ship a tiny client for
+# manual checks from inside the terminal.
+(cd "$ROOT/services/als" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+  go build -trimpath -buildvcs=false -ldflags="-s -w" -o "$WORK/alsd" .)
+sudo install -m 0755 "$WORK/alsd" "$ROOTFS/usr/local/bin/alsd"
+sudo tee "$ROOTFS/usr/local/bin/alsc" >/dev/null <<'EOF'
+#!/bin/sh
+# AnKooOS ALS client: alsc [status|audit]
+state="${ALS_STATE_DIR:-/root/.als}"
+endpoint="$state/endpoint.json"
+if [ ! -r "$endpoint" ]; then
+  echo "alsd is not running; open Environment status in the AnKoo app first" >&2
+  exit 1
+fi
+port="$(sed -n 's/.*"port":\([0-9][0-9]*\).*/\1/p' "$endpoint")"
+token="$(sed -n 's/.*"token":"\([^"]*\)".*/\1/p' "$endpoint")"
+if [ -z "$port" ] || [ -z "$token" ]; then
+  echo "cannot read the alsd endpoint" >&2
+  exit 1
+fi
+exec curl -sS -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1/${1:-status}"
+EOF
+sudo chmod 0755 "$ROOTFS/usr/local/bin/alsc"
 if [ -f "$ROOTFS/etc/apt/sources.list" ]; then
   sudo sed -i '1i # AnKooOS package sources (Debian trixie)' "$ROOTFS/etc/apt/sources.list"
 fi
