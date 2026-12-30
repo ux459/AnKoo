@@ -26,12 +26,13 @@ AnKoo is expected to remain in a breaking-change RC phase for a while:
 - Increase the `+ANDROID_BUILD` number for every APK distributed to testers.
 
 The initial preview used build number 1 (`0.1.0+1`); its rootfs packaging fix was
-build 2 (`0.1.0+2`), and the extraction, signing, icon, and legal-screen fixes
-are build 3 (`0.1.0+3`). Therefore, the first RC must use at least build number
-4, for example `0.1.1-rc.1+4`. If the same candidate needs another build, use
-`0.1.1-rc.2+5`.
+build 2 (`0.1.0+2`), the extraction, signing, icon, and legal-screen fixes were
+build 3 (`0.1.0+3`), and guided onboarding plus the AnKooOS image identity are
+build 4 (`0.1.1+4`). Therefore, the first RC must use at least build number 5,
+for example `0.1.2-rc.1+5`. If the same candidate needs another build, use
+`0.1.2-rc.2+6`.
 
-`0.1.0+3` is the current technical-preview update, not an RC. Do not change it
+`0.1.1+4` is the current technical-preview update, not an RC. Do not change it
 just to produce routine CI debug artifacts; update it when cutting the next
 candidate or release. Preview builds are signed with the committed key in
 `app/native/android/signing/`, so a later preview installs over an earlier one

@@ -256,7 +256,7 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "com.ux459.ankoo/runtime"
         private const val PROGRESS_CHANNEL = "com.ux459.ankoo/runtime_progress"
-        private const val ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v2"
+        private const val ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v3"
         private const val ROOTFS_ASSET = "runtime/rootfs-arm64.tar"
         private const val ROOTFS_CHECKSUM_ASSET = "runtime/rootfs-arm64.sha256"
 

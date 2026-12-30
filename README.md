@@ -7,6 +7,7 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">Download the technical preview · 下载技术预览版</a></p>
   <p>
     <a href="#about-ankoo">About</a> ·
+    <a href="#whats-new-in-build-4">Build 4</a> ·
     <a href="#what-build-3-fixes">Build 3</a> ·
     <a href="#runtime-pipeline">Runtime</a> ·
     <a href="#build-from-source">Build</a> ·
@@ -33,14 +34,39 @@ app to bring a familiar Linux shell to mobile.
 The first milestone is focused on one thing: **install, start offline, and get
 to a working shell**. The APK bundles the ARM64 root filesystem; first launch
 verifies the checksum, extracts it into app-private storage, checks the result,
-and only then opens the terminal. The base tools are available offline;
-refreshing package indexes and installing software with `apt` need network
-access.
+runs the guided first-run setup, and opens the terminal. The base tools are
+available offline; refreshing package indexes and installing software with
+`apt` need network access.
 
 > **Status:** early development. The runtime pipeline, terminal, launcher icon,
 > signing, and in-app legal screens are in place and CI-tested; behaviour still
 > needs validation on real Android hardware. PRoot provides a userspace
 > environment, **not a security boundary**.
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="whats-new-in-build-4"></a>
+
+## What's new in build 4
+
+Technical preview build 4 (`0.1.1+4`) turns the first launch into a guided
+setup and gives the Debian image an AnKooOS identity:
+
+- **Staged onboarding.** Welcome → choose a distribution → refresh package
+  lists → pick software → start → tips. The welcome action fades and scales the
+  hero before advancing, and each step animates in.
+- **Network-aware setup.** `apt-get update` runs during onboarding with live
+  output, a retry path when it fails, a back action, and an explicit skip. The
+  software step installs the chosen packages with the same feedback.
+- **AnKooOS inside the image.** `/etc/os-release` reports `AnKooOS`, the
+  interactive prompt is `ankoo@…` with a branded banner, `/etc/motd`,
+  `/etc/issue`, and `/etc/hostname` are set, and a new `ankoo` command prints
+  the release, architecture, disk usage, package count, and package source. The
+  image is rebuilt as `ankoo-debian-trixie-arm64-v3`.
+- **Tips and legal stay reachable.** The terminal menu opens the onboarding tips
+  and the licence/privacy screens at any time.
+- **Choices are remembered.** The onboarding result is stored in the runtime
+  home, so later launches go straight to the terminal.
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -85,6 +111,7 @@ issue reported against the previous preview:
 | Verified, staged, validated extraction | Optional Git, SSH, XFCE, VNC and noVNC plugins |
 | Flutter terminal with English and Chinese UI | Plugin manager, themes, and richer terminal UI |
 | Stable preview signing and adaptive icon | Release signing backed by repository secrets |
+| Guided first-run setup with package choices | Recipe-based environment profiles |
 | In-app licence and privacy screens | Exportable logs and diagnostics |
 
 The plugin ecosystem, ALS/MCP integration, Shizuku capabilities, and desktop
@@ -100,7 +127,8 @@ tools are **planned**, not yet available in this milestone.
    PRoot runtime.
 2. Bundle both in an Android APK for Android 12+ (`arm64-v8a`).
 3. On first launch, verify the rootfs checksum, extract it with visible
-   progress, validate critical paths, and open an interactive terminal.
+   progress, validate critical paths, run the guided setup, and open an
+   interactive terminal.
 
 <a id="runtime-pipeline"></a>
 
@@ -215,7 +243,7 @@ agreements**.
 
 AnKoo is in a long-running breaking-change RC phase. Keep `MAJOR.MINOR` fixed
 at `0.1` and advance `PATCH` for each product iteration. The current technical
-preview is build 3 (`0.1.0+3`) and is available from the
+preview is build 4 (`0.1.1+4`) and is available from the
 [Releases page](https://github.com/ux459/AnKoo/releases). See
 [`docs/release-versioning.md`](docs/release-versioning.md)
 ([中文](docs/release-versioning.zh.md)) for version, Android build-number,

@@ -7,6 +7,7 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">下载技术预览版 · Download the technical preview</a></p>
   <p>
     <a href="#关于-ankoo">项目简介</a> ·
+    <a href="#build-4-新增了什么">Build 4</a> ·
     <a href="#build-3-修复了什么">Build 3</a> ·
     <a href="#运行时流程">运行流程</a> ·
     <a href="#从源码构建">构建</a> ·
@@ -31,11 +32,32 @@ Debian rootfs、Termux PRoot 与 Flutter 宿主应用，让熟悉的 Linux Shell
 
 首个里程碑先做好一件事：**安装后离线首次启动，并进入可用的 Shell**。
 APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用私有目录，检查关键
-路径后再打开终端。基础工具可离线使用；更新软件索引或通过 `apt` 安装软件需要网络。
+路径，走完阶段式引导后打开终端。基础工具可离线使用；更新软件索引或通过 `apt`
+安装软件需要网络。
 
 > **项目状态：**仍处于早期开发阶段。运行时流程、终端、启动图标、签名与应用内
 > 法律界面已搭建并通过 CI 检查，仍需在 Android 设备上验证实际运行情况。PRoot
 > 提供用户态运行环境，**不构成安全隔离边界**。
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="build-4-新增了什么"></a>
+
+## Build 4 新增了什么
+
+技术预览 Build 4（`0.1.1+4`）把首次启动变成阶段式引导，并让 Debian 镜像真正
+以 AnKooOS 自我介绍：
+
+- **阶段式引导。** 开始使用 → 选择 Linux → 更新软件源 → 选择软件 → 开始使用！→
+  小提示；点击“开始使用”会有淡出缩放的过场动画，每一步都有进入动画。
+- **联网感知的初始化。** 引导过程中自动执行 `apt-get update` 并实时显示输出；
+  失败可重试、返回上一步，也可明确跳过。选软件步骤同样带进度与重试。
+- **镜像里的 AnKooOS。** `/etc/os-release` 报告 `AnKooOS`，交互提示符为
+  `ankoo@…` 并带品牌横幅，写入 `/etc/motd`、`/etc/issue`、`/etc/hostname`；
+  新增 `ankoo` 命令输出发行版、架构、磁盘、软件包数量与软件源。镜像重建为
+  `ankoo-debian-trixie-arm64-v3`。
+- **小提示与协议随时可查。** 终端菜单可随时打开引导小提示与许可/隐私协议。
+- **选择会被记住。** 引导结果保存在运行时 home 目录，之后启动直接进入终端。
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -72,6 +94,7 @@ APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用
 | 校验、暂存、校验后原子安装的解压流程 | Git、SSH、XFCE、VNC、noVNC 等可选插件 |
 | 支持中英文界面的 Flutter 终端 | 插件管理、主题与更丰富的终端界面 |
 | 稳定的预览签名与自适应图标 | 基于仓库 Secrets 的正式发行签名 |
+| 阶段式首次引导与软件选择 | 基于 Recipe 的环境配置 |
 | 应用内许可协议与隐私协议 | 日志导出与诊断信息 |
 
 插件系统、ALS/MCP 集成、Shizuku 能力与桌面工具均为**后续规划**，尚未包含
@@ -85,7 +108,8 @@ APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用
 
 1. 构建 Debian Trixie ARM64 rootfs，并打包固定版本的 Termux PRoot 运行时。
 2. 将二者打包进面向 Android 12+（`arm64-v8a`）的 APK。
-3. 首次启动时校验 rootfs、带进度解压、校验关键路径，然后打开交互式终端。
+3. 首次启动时校验 rootfs、带进度解压、校验关键路径，走完阶段式引导后打开
+   交互式终端。
 
 <a id="运行时流程"></a>
 
@@ -190,7 +214,7 @@ AnKoo 组合应用以 **AGPL-3.0** 发布；独立实现的 Engine 与 UI 模块
 ## 版本与发行
 
 AnKoo 将长期处于允许破坏性变更的 RC 阶段，`MAJOR.MINOR` 暂定保持 `0.1`，
-每次产品迭代递增 `PATCH`。当前技术预览版为 Build 3（`0.1.0+3`），可在
+每次产品迭代递增 `PATCH`。当前技术预览版为 Build 4（`0.1.1+4`），可在
 [GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载。
 版本号、Android build number、标题与发行说明约定见
 [`docs/release-versioning.zh.md`](docs/release-versioning.zh.md)

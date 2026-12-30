@@ -1,8 +1,13 @@
+import 'dart:io';
+
 import 'package:ankoo_engine/ankoo_engine.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'command_runner.dart';
 import 'legal_screen.dart';
+import 'onboarding_screen.dart';
+import 'onboarding_store.dart';
 import 'strings.dart';
 import 'terminal_screen.dart';
 
@@ -18,6 +23,9 @@ class StartupScreen extends StatefulWidget {
 class _StartupScreenState extends State<StartupScreen> {
   RuntimePaths? _runtime;
   RuntimeProgress? _progress;
+  OnboardingState? _onboarding;
+  OnboardingStore? _store;
+  RuntimeCommandRunner? _runner;
   Object? _error;
   bool _loading = true;
 
@@ -32,6 +40,9 @@ class _StartupScreenState extends State<StartupScreen> {
       _loading = true;
       _error = null;
       _progress = null;
+      _onboarding = null;
+      _store = null;
+      _runner = null;
     });
 
     try {
@@ -41,9 +52,14 @@ class _StartupScreenState extends State<StartupScreen> {
           setState(() => _progress = progress);
         },
       );
+      final store = FileOnboardingStore(Directory(runtime.home).parent);
+      final onboarding = await store.load();
       if (!mounted) return;
       setState(() {
         _runtime = runtime;
+        _store = store;
+        _runner = PtyRuntimeCommandRunner(runtime);
+        _onboarding = onboarding;
         _loading = false;
       });
     } on Exception catch (error) {
@@ -60,10 +76,26 @@ class _StartupScreenState extends State<StartupScreen> {
     final strings = AnKooStrings.of(context);
     final theme = Theme.of(context);
     final runtime = _runtime;
-    if (runtime != null) {
+    final onboarding = _onboarding;
+    if (runtime != null && onboarding != null) {
       return AnimatedSwitcher(
         duration: const Duration(milliseconds: 260),
-        child: TerminalScreen(key: const ValueKey('terminal'), runtime: runtime),
+        child: onboarding.completed
+            ? TerminalScreen(
+                key: const ValueKey('terminal'),
+                runtime: runtime,
+              )
+            : OnboardingScreen(
+                key: const ValueKey('onboarding'),
+                store: _store!,
+                runner: _runner!,
+                onCompleted: () {
+                  if (!mounted) return;
+                  setState(() {
+                    _onboarding = const OnboardingState(completed: true);
+                  });
+                },
+              ),
       );
     }
 

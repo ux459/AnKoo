@@ -9,6 +9,9 @@ import 'package:xterm/xterm.dart';
 
 import 'legal_screen.dart';
 import 'strings.dart';
+import 'tips_screen.dart';
+
+enum _TerminalAction { tips, legal }
 
 class TerminalScreen extends StatefulWidget {
   const TerminalScreen({super.key, required this.runtime});
@@ -89,14 +92,41 @@ class _TerminalScreenState extends State<TerminalScreen> {
         title: Text(strings.terminalTitle),
         actions: [
           IconButton(
-            tooltip: strings.legalTitle,
-            onPressed: () => Navigator.of(context).push(LegalScreen.route()),
-            icon: const Icon(Icons.gavel),
-          ),
-          IconButton(
             tooltip: strings.restartShell,
             onPressed: _restartShell,
             icon: const Icon(Icons.restart_alt),
+          ),
+          PopupMenuButton<_TerminalAction>(
+            tooltip: strings.moreActions,
+            icon: const Icon(Icons.more_vert),
+            onSelected: (action) {
+              switch (action) {
+                case _TerminalAction.tips:
+                  Navigator.of(context).push(TipsScreen.route());
+                  break;
+                case _TerminalAction.legal:
+                  Navigator.of(context).push(LegalScreen.route());
+                  break;
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem<_TerminalAction>(
+                value: _TerminalAction.tips,
+                child: ListTile(
+                  leading: const Icon(Icons.lightbulb_outline),
+                  title: Text(strings.tips),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem<_TerminalAction>(
+                value: _TerminalAction.legal,
+                child: ListTile(
+                  leading: const Icon(Icons.gavel),
+                  title: Text(strings.legalTitle),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
           ),
         ],
       ),

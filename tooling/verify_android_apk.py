@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 ROOTFS_ASSET = "assets/runtime/rootfs-arm64.tar"
 CHECKSUM_ASSET = "assets/runtime/rootfs-arm64.sha256"
-ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v2"
+ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v3"
 NATIVE_LIBRARIES = (
     "libproot.so",
     "libproot-loader.so",

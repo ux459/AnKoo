@@ -25,6 +25,10 @@ class AnKooStrings {
 
   String get restartShell => _pick('Restart shell', '重启 Shell');
 
+  String get moreActions => _pick('More actions', '更多操作');
+
+  String get tips => _pick('Tips', '小提示');
+
   String verifyingImage(int percent) => _pick(
         'Verifying the Debian image… $percent%',
         '正在校验 Debian 镜像完整性… $percent%',

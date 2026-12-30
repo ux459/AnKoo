@@ -8,7 +8,7 @@ ROOTFS="$WORK/rootfs"
 DEBS="$WORK/termux-debs"
 TERMUX_REPO="https://packages.termux.dev/apt/termux-main"
 SUITE="trixie"
-ROOTFS_VERSION="ankoo-debian-trixie-arm64-v2"
+ROOTFS_VERSION="ankoo-debian-trixie-arm64-v3"
 PROOT_VERSION="5.1.107.106"
 TALLOC_VERSION="2.6.0"
 SHMEM_VERSION="0.7"
@@ -106,34 +106,91 @@ sudo debootstrap \
   "$SUITE" "$ROOTFS" https://deb.debian.org/debian
 
 sudo mkdir -p "$ROOTFS/etc/apt/apt.conf.d" "$ROOTFS/etc/profile.d" \
-  "$ROOTFS/root/workspace" "$ROOTFS/tmp"
+  "$ROOTFS/usr/local/bin" "$ROOTFS/root/workspace" "$ROOTFS/tmp"
 sudo chmod 1777 "$ROOTFS/tmp"
 sudo tee "$ROOTFS/etc/apt/apt.conf.d/99ankoo-proot" >/dev/null <<'EOF'
 APT::Sandbox::User "root";
 Acquire::Retries "3";
+EOF
+sudo tee "$ROOTFS/etc/hostname" >/dev/null <<'EOF'
+ankoo
+EOF
+sudo tee "$ROOTFS/etc/hosts" >/dev/null <<'EOF'
+127.0.0.1 localhost ankoo
+::1 localhost
+EOF
+sudo tee "$ROOTFS/etc/issue" >/dev/null <<'EOF'
+AnKooOS \n \l
+EOF
+sudo tee "$ROOTFS/etc/issue.net" >/dev/null <<'EOF'
+AnKooOS
+EOF
+sudo tee "$ROOTFS/etc/motd" >/dev/null <<'EOF'
+  AnKooOS · Linux on your droid!
+  输入 ankoo 查看系统信息，使用 apt 安装软件。
 EOF
 sudo tee "$ROOTFS/etc/profile.d/ankoo.sh" >/dev/null <<'EOF'
 export HOME="${HOME:-/root}"
 export TERM="${TERM:-xterm-256color}"
 export LANG="${LANG:-C.UTF-8}"
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export EDITOR="${EDITOR:-nano}"
+alias ll='ls -alF'
+alias la='ls -A'
+if [ -n "${PS1-}" ]; then
+  export PS1='\[\e[38;5;79m\]ankoo\[\e[0m\]:\[\e[38;5;111m\]\w\[\e[0m\]\$ '
+  if [ -z "${ANKOO_QUIET-}" ]; then
+    printf '\n  \033[38;5;79mAnKooOS\033[0m · Linux on your droid!\n'
+    printf '  Debian %s · arm64 · 输入 \033[1mankoo\033[0m 查看系统信息\n\n' "$(. /etc/os-release 2>/dev/null && printf '%s' "${VERSION_CODENAME:-trixie}")"
+  fi
+fi
 EOF
+sudo tee -a "$ROOTFS/etc/bash.bashrc" >/dev/null <<'EOF'
+
+# AnKooOS interactive prompt
+if [ -n "${PS1-}" ]; then
+  PS1='\[\e[38;5;79m\]ankoo\[\e[0m\]:\[\e[38;5;111m\]\w\[\e[0m\]\$ '
+fi
+EOF
+sudo tee "$ROOTFS/usr/local/bin/ankoo" >/dev/null <<'EOF'
+#!/bin/sh
+# AnKooOS system summary
+. /etc/os-release 2>/dev/null || true
+rootfs=""
+[ -r /etc/ankoo-release ] && rootfs="$(sed -n 's/^Rootfs: //p' /etc/ankoo-release)"
+packages="$(dpkg-query -f '.\n' -W 2>/dev/null | wc -l)"
+disk="$(df -h / 2>/dev/null | awk 'NR==2 {print $3 " / " $2 " (" $5 ")"}')"
+printf '\n  \033[38;5;79m%s\033[0m\n' "${PRETTY_NAME:-AnKooOS}"
+[ -n "$rootfs" ] && printf '  Rootfs    %s\n' "$rootfs"
+printf '  Arch      %s\n' "$(uname -m)"
+printf '  Disk      %s\n' "${disk:-unknown}"
+printf '  Packages  %s\n' "${packages:-0}"
+printf '  Sources   %s\n\n' "$(grep -m1 -E '^deb ' /etc/apt/sources.list 2>/dev/null | cut -d' ' -f2)"
+EOF
+sudo chmod 0755 "$ROOTFS/usr/local/bin/ankoo"
+if [ -f "$ROOTFS/etc/apt/sources.list" ]; then
+  sudo sed -i '1i # AnKooOS package sources (Debian trixie)' "$ROOTFS/etc/apt/sources.list"
+fi
 sudo tee "$ROOTFS/etc/resolv.conf" >/dev/null <<'EOF'
 nameserver 223.5.5.5
 nameserver 1.1.1.1
 options timeout:2 attempts:2
 EOF
 sudo tee "$ROOTFS/etc/ankoo-release" >/dev/null <<EOF
-AnKoo Linux
+AnKooOS
 Rootfs: $ROOTFS_VERSION
 Base: Debian $SUITE (arm64)
+Channel: technical preview
 EOF
 sudo tee "$ROOTFS/etc/os-release" >/dev/null <<EOF
-PRETTY_NAME="AnKoo Linux (Debian $SUITE)"
-NAME="AnKoo Linux"
-ID=debian
-ID_LIKE=debian
+PRETTY_NAME="AnKooOS (Debian $SUITE)"
+NAME="AnKooOS"
+VERSION="0.1 technical preview"
 VERSION_CODENAME=$SUITE
+ID=ankoo
+ID_LIKE=debian
+HOME_URL="https://github.com/ux459/AnKoo"
+BUG_REPORT_URL="https://github.com/ux459/AnKoo/issues"
 EOF
 
 # Android apps extract the image without root, so device nodes and hard links
