@@ -32,6 +32,8 @@ class AnKooStrings {
   String get environmentStatus =>
       _pick('Environment status', '环境状态');
 
+  String get approvals => _pick('Approvals', '待审批');
+
   String verifyingImage(int percent) => _pick(
         'Verifying the Debian image… $percent%',
         '正在校验 Debian 镜像完整性… $percent%',

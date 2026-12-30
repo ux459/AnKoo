@@ -28,11 +28,12 @@ AnKoo is expected to remain in a breaking-change RC phase for a while:
 The initial preview used build number 1 (`0.1.0+1`); its rootfs packaging fix was
 build 2 (`0.1.0+2`), the extraction, signing, icon, and legal-screen fixes were
 build 3 (`0.1.0+3`), guided onboarding plus the AnKooOS image identity were
-build 4 (`0.1.1+4`), and the Agent Local Service is build 5 (`0.1.2+5`).
-Therefore, the first RC must use at least build number 6, for example
-`0.1.3-rc.1+6`. If the same candidate needs another build, use `0.1.3-rc.2+7`.
+build 4 (`0.1.1+4`), the Agent Local Service was build 5 (`0.1.2+5`), and
+approvals plus the session supervisor are build 6 (`0.1.3+6`). Therefore, the
+first RC must use at least build number 7, for example `0.1.4-rc.1+7`. If the
+same candidate needs another build, use `0.1.4-rc.2+8`.
 
-`0.1.2+5` is the current technical-preview update, not an RC. Do not change it
+`0.1.3+6` is the current technical-preview update, not an RC. Do not change it
 just to produce routine CI debug artifacts; update it when cutting the next
 candidate or release. Preview builds are signed with the committed key in
 `app/native/android/signing/`, so a later preview installs over an earlier one

@@ -138,6 +138,10 @@ def main() -> int:
         ANDROID / "app" / "src" / "main" / "kotlin" / "com" / "ux459" / "ankoo" / "MainActivity.kt",
     )
     copy_file(
+        NATIVE / "AnkooService.kt",
+        ANDROID / "app" / "src" / "main" / "kotlin" / "com" / "ux459" / "ankoo" / "AnkooService.kt",
+    )
+    copy_file(
         NATIVE / "AndroidManifest.xml",
         ANDROID / "app" / "src" / "main" / "AndroidManifest.xml",
     )

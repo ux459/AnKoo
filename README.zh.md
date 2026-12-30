@@ -7,6 +7,7 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">下载技术预览版 · Download the technical preview</a></p>
   <p>
     <a href="#关于-ankoo">项目简介</a> ·
+    <a href="#build-6-新增了什么">Build 6</a> ·
     <a href="#build-5-新增了什么">Build 5</a> ·
     <a href="#build-4-新增了什么">Build 4</a> ·
     <a href="#build-3-修复了什么">Build 3</a> ·
@@ -40,6 +41,27 @@ APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用
 > **项目状态：**仍处于早期开发阶段。运行时流程、终端、启动图标、签名与应用内
 > 法律界面已搭建并通过 CI 检查，仍需在 Android 设备上验证实际运行情况。PRoot
 > 提供用户态运行环境，**不构成安全隔离边界**。
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="build-6-新增了什么"></a>
+
+## Build 6 新增了什么
+
+技术预览 Build 6（`0.1.3+6`）把控制权交回使用者：
+
+- **审批。** 危险命令不再直接执行，而是进入队列。`exec` 返回 `approvalId`，
+  `GET /v1/approvals` 列出请求，`POST /v1/approvals/{id}` 批准（并执行）或拒绝；
+  请求十分钟后过期。
+- **应用内审批。** 终端菜单展示完整命令、目录、原因与时间，提供批准/拒绝，
+  每次决策都会写入审计。
+- **会话守护。** 每 15 秒检查一次 `alsd`，失联时自动重启。
+- **前台会话。** 打开终端会启动 AnKooOS 前台服务，降低应用切后台后 Linux 会话
+  被杀掉的概率。
+- **镜像 v5。** 运行时重建为 `ankoo-debian-trixie-arm64-v5`，`alsc` 也能访问
+  审批接口。
+
+审批协议见 [`docs/als.zh.md`](docs/als.zh.md)（[English](docs/als.md)）。
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -78,7 +100,8 @@ APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用
 `alsd` 绑定 `127.0.0.1:0`，把端口与 32 字节 Token 写入
 `/root/.als/endpoint.json`，每个请求都需要 `Authorization: Bearer <token>`。
 PRoot 仍是用户态运行环境，**不是安全边界**：`exec` 在容器内以 root 运行，因此
-审批流程落地前，递归删除、磁盘写入、电源操作、装包与“下载即执行”都会被拒绝。
+递归删除、磁盘写入、电源操作、装包与“下载即执行”都会进入审批队列，等待在
+应用内被批准后才会执行。
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -131,8 +154,9 @@ PRoot 仍是用户态运行环境，**不是安全边界**：`exec` 在容器内
 
 | 当前 | 后续规划 |
 | --- | --- |
-| 内置 Debian Trixie ARM64 rootfs | 危险操作的审批流程 |
-| 回环上的 ALS status / exec / audit | 带重启与任务跟踪的 Supervisor |
+| 内置 Debian Trixie ARM64 rootfs | 基于 Recipe 的环境配置 |
+| ALS status / exec / audit / 审批 | 带后台任务的任务队列 |
+| 会话守护与前台服务 | 支持回滚的 OTA 更新 |
 | 校验、暂存、校验后原子安装的解压流程 | Git、SSH、XFCE、VNC、noVNC 等可选插件 |
 | 支持中英文界面的 Flutter 终端 | 插件管理、主题与更丰富的终端界面 |
 | 稳定的预览签名与自适应图标 | 基于仓库 Secrets 的正式发行签名 |
@@ -257,7 +281,7 @@ AnKoo 组合应用以 **AGPL-3.0** 发布；独立实现的 Engine 与 UI 模块
 ## 版本与发行
 
 AnKoo 将长期处于允许破坏性变更的 RC 阶段，`MAJOR.MINOR` 暂定保持 `0.1`，
-每次产品迭代递增 `PATCH`。当前技术预览版为 Build 5（`0.1.2+5`），可在
+每次产品迭代递增 `PATCH`。当前技术预览版为 Build 6（`0.1.3+6`），可在
 [GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载。
 版本号、Android build number、标题与发行说明约定见
 [`docs/release-versioning.zh.md`](docs/release-versioning.zh.md)

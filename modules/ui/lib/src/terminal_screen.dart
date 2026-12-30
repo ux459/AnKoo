@@ -9,11 +9,13 @@ import 'package:xterm/xterm.dart';
 
 import 'als_status_screen.dart';
 import 'als_supervisor.dart';
+import 'approvals_screen.dart';
 import 'legal_screen.dart';
+import 'session_service.dart';
 import 'strings.dart';
 import 'tips_screen.dart';
 
-enum _TerminalAction { status, tips, legal }
+enum _TerminalAction { approvals, status, tips, legal }
 
 class TerminalScreen extends StatefulWidget {
   const TerminalScreen({super.key, required this.runtime});
@@ -27,6 +29,7 @@ class TerminalScreen extends StatefulWidget {
 class _TerminalScreenState extends State<TerminalScreen> {
   final _terminal = Terminal(maxLines: 10000);
   final _controller = TerminalController();
+  final _service = SessionService();
   late final AlsSupervisor _als = AlsSupervisor(widget.runtime);
   Pty? _pty;
   StreamSubscription<String>? _output;
@@ -42,7 +45,9 @@ class _TerminalScreenState extends State<TerminalScreen> {
     };
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startShell();
+      unawaited(_service.start());
       unawaited(_als.ensureRunning());
+      _als.startWatching();
     });
   }
 
@@ -87,6 +92,7 @@ class _TerminalScreenState extends State<TerminalScreen> {
     _output?.cancel();
     _pty?.kill();
     _als.dispose();
+    unawaited(_service.stop());
     _controller.dispose();
     super.dispose();
   }
@@ -108,6 +114,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
             icon: const Icon(Icons.more_vert),
             onSelected: (action) {
               switch (action) {
+                case _TerminalAction.approvals:
+                  Navigator.of(context)
+                      .push(ApprovalsScreen.route(_als));
+                  break;
                 case _TerminalAction.status:
                   Navigator.of(context)
                       .push(AlsStatusScreen.route(_als));
@@ -121,6 +131,14 @@ class _TerminalScreenState extends State<TerminalScreen> {
               }
             },
             itemBuilder: (context) => [
+              PopupMenuItem<_TerminalAction>(
+                value: _TerminalAction.approvals,
+                child: ListTile(
+                  leading: const Icon(Icons.verified_user_outlined),
+                  title: Text(strings.approvals),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
               PopupMenuItem<_TerminalAction>(
                 value: _TerminalAction.status,
                 child: ListTile(

@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,7 +32,7 @@ import (
 
 const (
 	serviceName       = "ankoo-als"
-	serviceVersion    = "0.1.0"
+	serviceVersion    = "0.2.0"
 	maxOutputBytes    = 256 * 1024
 	defaultTimeout    = 30 * time.Second
 	maxExecTimeout    = 5 * time.Minute
@@ -41,6 +42,8 @@ const (
 	tokenFileName     = "token"
 	auditFileName     = "audit.jsonl"
 	shellPath         = "/bin/bash"
+	approvalTTL       = 10 * time.Minute
+	approvalStatusNew = "pending"
 )
 
 // defaultWorkingDir is a variable so tests can simulate a runtime without it.
@@ -49,6 +52,12 @@ var defaultWorkingDir = "/root"
 var packageCommand = regexp.MustCompile(`\b(apt|apt-get)\s+(install|remove|purge|upgrade|dist-upgrade)\b`)
 var dpkgCommand = regexp.MustCompile(`\bdpkg\s+(-i|--install|-r|--remove)\b`)
 var pipeToShell = regexp.MustCompile(`\b(curl|wget)\b[^|]*\|\s*(sudo\s+)?(ba|z)?sh\b`)
+
+var (
+	errApprovalNotFound = errors.New("approval request not found")
+	errApprovalDecided  = errors.New("approval request was already decided")
+	errApprovalExpired  = errors.New("approval request expired")
+)
 
 type endpoint struct {
 	Port  int    `json:"port"`
@@ -61,18 +70,22 @@ type server struct {
 	token    string
 	stateDir string
 	auditMu  sync.Mutex
+
+	approvalMu sync.Mutex
+	approvals  map[string]*approvalRequest
 }
 
 type statusResponse struct {
-	Service       string `json:"service"`
-	Version       string `json:"version"`
-	OS            string `json:"os"`
-	Rootfs        string `json:"rootfs"`
-	Arch          string `json:"arch"`
-	UptimeSeconds int64  `json:"uptimeSeconds"`
-	AllocBytes    uint64 `json:"allocBytes"`
-	SysBytes      uint64 `json:"sysBytes"`
-	Goroutines    int    `json:"goroutines"`
+	Service          string `json:"service"`
+	Version          string `json:"version"`
+	OS               string `json:"os"`
+	Rootfs           string `json:"rootfs"`
+	Arch             string `json:"arch"`
+	UptimeSeconds    int64  `json:"uptimeSeconds"`
+	AllocBytes       uint64 `json:"allocBytes"`
+	SysBytes         uint64 `json:"sysBytes"`
+	Goroutines       int    `json:"goroutines"`
+	PendingApprovals int    `json:"pendingApprovals"`
 }
 
 type execRequest struct {
@@ -87,8 +100,27 @@ type execResponse struct {
 	Truncated        bool   `json:"truncated"`
 	TimedOut         bool   `json:"timedOut"`
 	RequiresApproval bool   `json:"requiresApproval"`
+	ApprovalID       string `json:"approvalId,omitempty"`
 	Reason           string `json:"reason,omitempty"`
 	DurationMs       int64  `json:"durationMs"`
+}
+
+type approvalRequest struct {
+	ID        string `json:"id"`
+	Command   string `json:"command"`
+	Cwd       string `json:"cwd,omitempty"`
+	Reason    string `json:"reason"`
+	Status    string `json:"status"`
+	CreatedAt string `json:"createdAt"`
+}
+
+type approvalDecision struct {
+	Approve bool `json:"approve"`
+}
+
+type approvalDecisionResponse struct {
+	Status string        `json:"status"`
+	Result *execResponse `json:"result,omitempty"`
 }
 
 type auditEntry struct {
@@ -96,6 +128,7 @@ type auditEntry struct {
 	Action     string `json:"action"`
 	Command    string `json:"command,omitempty"`
 	Decision   string `json:"decision"`
+	ApprovalID string `json:"approvalId,omitempty"`
 	ExitCode   *int   `json:"exitCode,omitempty"`
 	DurationMs int64  `json:"durationMs,omitempty"`
 	OutputSize int    `json:"outputBytes,omitempty"`
@@ -129,11 +162,7 @@ func main() {
 	}
 	defer os.Remove(filepath.Join(*stateDir, endpointFileName))
 
-	srv := &server{
-		started:  time.Now(),
-		token:    token,
-		stateDir: *stateDir,
-	}
+	srv := newServer(*stateDir, token)
 	httpServer := &http.Server{
 		Handler:           newMux(srv),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -155,11 +184,22 @@ func main() {
 	_ = httpServer.Shutdown(shutdownCtx)
 }
 
+func newServer(stateDir, token string) *server {
+	return &server{
+		started:   time.Now(),
+		token:     token,
+		stateDir:  stateDir,
+		approvals: make(map[string]*approvalRequest),
+	}
+}
+
 func newMux(s *server) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("/v1/status", s.authorized(http.HandlerFunc(s.handleStatus)))
 	mux.Handle("/v1/exec", s.authorized(http.HandlerFunc(s.handleExec)))
 	mux.Handle("/v1/audit", s.authorized(http.HandlerFunc(s.handleAudit)))
+	mux.Handle("/v1/approvals", s.authorized(http.HandlerFunc(s.handleApprovals)))
+	mux.Handle("/v1/approvals/", s.authorized(http.HandlerFunc(s.handleApprovalDecision)))
 	return mux
 }
 
@@ -187,15 +227,16 @@ func (s *server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	var stats runtime.MemStats
 	runtime.ReadMemStats(&stats)
 	writeJSON(w, http.StatusOK, statusResponse{
-		Service:       serviceName,
-		Version:       serviceVersion,
-		OS:            readOSName(),
-		Rootfs:        readRootfsVersion(),
-		Arch:          runtime.GOARCH,
-		UptimeSeconds: int64(time.Since(s.started).Seconds()),
-		AllocBytes:    stats.Alloc,
-		SysBytes:      stats.Sys,
-		Goroutines:    runtime.NumGoroutine(),
+		Service:          serviceName,
+		Version:          serviceVersion,
+		OS:               readOSName(),
+		Rootfs:           readRootfsVersion(),
+		Arch:             runtime.GOARCH,
+		UptimeSeconds:    int64(time.Since(s.started).Seconds()),
+		AllocBytes:       stats.Alloc,
+		SysBytes:         stats.Sys,
+		Goroutines:       runtime.NumGoroutine(),
+		PendingApprovals: s.countPending(),
 	})
 }
 
@@ -221,73 +262,109 @@ func (s *server) handleExec(w http.ResponseWriter, r *http.Request) {
 
 	started := time.Now()
 	if reason := approvalReason(command); reason != "" {
-		entry := auditEntry{
+		approval := s.addApproval(command, request.Cwd, reason)
+		s.record(auditEntry{
 			Time:       time.Now().UTC().Format(time.RFC3339Nano),
 			Action:     "exec",
 			Command:    command,
 			Decision:   "requires_approval",
+			ApprovalID: approval.ID,
 			DurationMs: time.Since(started).Milliseconds(),
-		}
-		s.record(entry)
+		})
 		writeJSON(w, http.StatusOK, execResponse{
 			RequiresApproval: true,
+			ApprovalID:       approval.ID,
 			Reason:           reason,
 			ExitCode:         -1,
-			DurationMs:       entry.DurationMs,
+			DurationMs:       time.Since(started).Milliseconds(),
 		})
 		return
 	}
 
-	timeout := time.Duration(request.TimeoutSeconds) * time.Second
-	if timeout <= 0 {
-		timeout = defaultTimeout
+	response := runCommand(command, request.Cwd, timeoutFor(request.TimeoutSeconds))
+	if response.ExitCode == 0 {
+		s.record(auditEntry{
+			Time:       time.Now().UTC().Format(time.RFC3339Nano),
+			Action:     "exec",
+			Command:    command,
+			Decision:   "executed",
+			ExitCode:   &response.ExitCode,
+			DurationMs: response.DurationMs,
+			OutputSize: len(response.Output),
+		})
+	} else {
+		s.record(auditEntry{
+			Time:       time.Now().UTC().Format(time.RFC3339Nano),
+			Action:     "exec",
+			Command:    command,
+			Decision:   "failed",
+			ExitCode:   &response.ExitCode,
+			DurationMs: response.DurationMs,
+			OutputSize: len(response.Output),
+		})
 	}
-	if timeout > maxExecTimeout {
-		timeout = maxExecTimeout
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), timeout)
-	defer cancel()
+	writeJSON(w, http.StatusOK, response)
+}
 
-	cmd := exec.CommandContext(ctx, shellPath, "-lc", command)
-	cmd.Dir = workingDirectory(request.Cwd)
-	cmd.Env = []string{
-		"HOME=/root",
-		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
-		"LANG=C.UTF-8",
-		"TERM=dumb",
-		"ANKOO_QUIET=1",
+func (s *server) handleApprovals(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
 	}
-	output, runErr := cmd.CombinedOutput()
+	writeJSON(w, http.StatusOK, s.pendingApprovals())
+}
 
-	exitCode := 0
-	if runErr != nil {
-		var exitErr *exec.ExitError
-		if errors.As(runErr, &exitErr) {
-			exitCode = exitErr.ExitCode()
-		} else {
-			exitCode = -1
-		}
+func (s *server) handleApprovalDecision(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		return
 	}
-	if len(output) > maxOutputBytes {
-		output = output[len(output)-maxOutputBytes:]
+	id := strings.TrimPrefix(r.URL.Path, "/v1/approvals/")
+	if id == "" || strings.Contains(id, "/") {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "approval id is required"})
+		return
 	}
-	truncated := len(output) >= maxOutputBytes
-	response := execResponse{
-		ExitCode:   exitCode,
-		Output:     strings.ToValidUTF8(string(output), ""),
-		Truncated:  truncated,
-		TimedOut:   errors.Is(ctx.Err(), context.DeadlineExceeded),
+	var decision approvalDecision
+	if err := json.NewDecoder(io.LimitReader(r.Body, 8*1024)).Decode(&decision); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+
+	started := time.Now()
+	result, status, command, err := s.decideApproval(id, decision.Approve)
+	switch {
+	case errors.Is(err, errApprovalNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	case errors.Is(err, errApprovalExpired):
+		writeJSON(w, http.StatusGone, map[string]string{"error": err.Error()})
+		return
+	case errors.Is(err, errApprovalDecided):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	entry := auditEntry{
+		Time:       time.Now().UTC().Format(time.RFC3339Nano),
+		Action:     "approval",
+		Command:    command,
+		ApprovalID: id,
+		Decision:   status,
 		DurationMs: time.Since(started).Milliseconds(),
 	}
-	s.record(auditEntry{
-		Time:       time.Now().UTC().Format(time.RFC3339Nano),
-		Action:     "exec",
-		Command:    command,
-		Decision:   "executed",
-		ExitCode:   &exitCode,
-		DurationMs: response.DurationMs,
-		OutputSize: len(output),
-	})
+	if status == "executed" {
+		entry.ExitCode = &result.ExitCode
+		entry.OutputSize = len(result.Output)
+	}
+	s.record(entry)
+
+	response := approvalDecisionResponse{Status: status}
+	if status == "executed" {
+		response.Result = &result
+	}
 	writeJSON(w, http.StatusOK, response)
 }
 
@@ -313,6 +390,86 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, entries)
 }
 
+func (s *server) addApproval(command, cwd, reason string) approvalRequest {
+	s.approvalMu.Lock()
+	defer s.approvalMu.Unlock()
+	approval := &approvalRequest{
+		ID:        newID(),
+		Command:   command,
+		Cwd:       cwd,
+		Reason:    reason,
+		Status:    approvalStatusNew,
+		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+	}
+	s.approvals[approval.ID] = approval
+	return *approval
+}
+
+func (s *server) pendingApprovals() []approvalRequest {
+	s.approvalMu.Lock()
+	defer s.approvalMu.Unlock()
+	pending := make([]approvalRequest, 0, len(s.approvals))
+	for _, approval := range s.approvals {
+		if approval.Status == approvalStatusNew {
+			pending = append(pending, *approval)
+		}
+	}
+	sort.Slice(pending, func(left, right int) bool {
+		return pending[left].CreatedAt < pending[right].CreatedAt
+	})
+	return pending
+}
+
+func (s *server) countPending() int {
+	s.approvalMu.Lock()
+	defer s.approvalMu.Unlock()
+	count := 0
+	for _, approval := range s.approvals {
+		if approval.Status == approvalStatusNew {
+			count++
+		}
+	}
+	return count
+}
+
+func (s *server) decideApproval(id string, approve bool) (execResponse, string, string, error) {
+	s.approvalMu.Lock()
+	approval, ok := s.approvals[id]
+	if !ok {
+		s.approvalMu.Unlock()
+		return execResponse{}, "", "", errApprovalNotFound
+	}
+	if approval.Status != approvalStatusNew {
+		status := approval.Status
+		command := approval.Command
+		s.approvalMu.Unlock()
+		return execResponse{}, status, command, errApprovalDecided
+	}
+	created, err := time.Parse(time.RFC3339, approval.CreatedAt)
+	if err == nil && time.Since(created) > approvalTTL {
+		approval.Status = "expired"
+		command := approval.Command
+		s.approvalMu.Unlock()
+		return execResponse{}, "expired", command, errApprovalExpired
+	}
+	command := approval.Command
+	cwd := approval.Cwd
+	if !approve {
+		approval.Status = "denied"
+		s.approvalMu.Unlock()
+		return execResponse{}, "denied", command, nil
+	}
+	approval.Status = "approved"
+	s.approvalMu.Unlock()
+
+	result := runCommand(command, cwd, defaultTimeout)
+
+	s.approvalMu.Lock()
+	approval.Status = "executed"
+	s.approvalMu.Unlock()
+	return result, "executed", command, nil
+}
+
 func (s *server) record(entry auditEntry) {
 	s.auditMu.Lock()
 	defer s.auditMu.Unlock()
@@ -330,6 +487,61 @@ func (s *server) record(entry auditEntry) {
 	if err := json.NewEncoder(file).Encode(entry); err != nil {
 		log.Printf("alsd: cannot append audit entry: %v", err)
 	}
+}
+
+func runCommand(command, cwd string, timeout time.Duration) execResponse {
+	if timeout <= 0 {
+		timeout = defaultTimeout
+	}
+	if timeout > maxExecTimeout {
+		timeout = maxExecTimeout
+	}
+	started := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+
+	cmd := exec.CommandContext(ctx, shellPath, "-lc", command)
+	cmd.Dir = workingDirectory(cwd)
+	cmd.Env = []string{
+		"HOME=/root",
+		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+		"LANG=C.UTF-8",
+		"TERM=dumb",
+		"ANKOO_QUIET=1",
+	}
+	output, runErr := cmd.CombinedOutput()
+
+	exitCode := 0
+	if runErr != nil {
+		var exitErr *exec.ExitError
+		if errors.As(runErr, &exitErr) {
+			exitCode = exitErr.ExitCode()
+		} else {
+			exitCode = -1
+		}
+	}
+	truncated := len(output) > maxOutputBytes
+	if truncated {
+		output = output[len(output)-maxOutputBytes:]
+	}
+	return execResponse{
+		ExitCode:   exitCode,
+		Output:     strings.ToValidUTF8(string(output), ""),
+		Truncated:  truncated,
+		TimedOut:   errors.Is(ctx.Err(), context.DeadlineExceeded),
+		DurationMs: time.Since(started).Milliseconds(),
+	}
+}
+
+func timeoutFor(seconds int) time.Duration {
+	if seconds <= 0 {
+		return defaultTimeout
+	}
+	timeout := time.Duration(seconds) * time.Second
+	if timeout > maxExecTimeout {
+		return maxExecTimeout
+	}
+	return timeout
 }
 
 func approvalReason(command string) string {
@@ -425,6 +637,14 @@ func loadOrCreateToken(path string) (string, error) {
 		return "", err
 	}
 	return token, nil
+}
+
+func newID() string {
+	buffer := make([]byte, 8)
+	if _, err := rand.Read(buffer); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(buffer)
 }
 
 func writeEndpoint(path string, info endpoint) error {

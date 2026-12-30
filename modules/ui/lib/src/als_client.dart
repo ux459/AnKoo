@@ -18,6 +18,41 @@ class AlsException implements Exception {
   String toString() => message;
 }
 
+class ApprovalRequest {
+  const ApprovalRequest({
+    required this.id,
+    required this.command,
+    required this.reason,
+    required this.status,
+    required this.createdAt,
+    this.cwd,
+  });
+
+  final String id;
+  final String command;
+  final String reason;
+  final String status;
+  final String createdAt;
+  final String? cwd;
+
+  factory ApprovalRequest.fromJson(Map<String, Object?> json) {
+    String text(String key, [String fallback = '']) {
+      final value = json[key];
+      return value is String ? value : fallback;
+    }
+
+    final cwd = text('cwd');
+    return ApprovalRequest(
+      id: text('id'),
+      command: text('command'),
+      reason: text('reason'),
+      status: text('status', 'pending'),
+      createdAt: text('createdAt'),
+      cwd: cwd.isEmpty ? null : cwd,
+    );
+  }
+}
+
 class AlsClient {
   AlsClient(this.home);
 
@@ -47,7 +82,7 @@ class AlsClient {
   }
 
   Future<Map<String, Object?>> status() async {
-    final body = await _get('/v1/status');
+    final body = await _request('GET', '/v1/status');
     if (body is Map) {
       return Map<String, Object?>.from(body);
     }
@@ -55,7 +90,7 @@ class AlsClient {
   }
 
   Future<List<Map<String, Object?>>> audit({int limit = 20}) async {
-    final body = await _get('/v1/audit?limit=$limit');
+    final body = await _request('GET', '/v1/audit?limit=$limit');
     if (body is List) {
       return body
           .whereType<Map>()
@@ -65,23 +100,54 @@ class AlsClient {
     throw const AlsException('Unexpected audit response.');
   }
 
-  Future<Object?> _get(String path) async {
+  Future<List<ApprovalRequest>> approvals() async {
+    final body = await _request('GET', '/v1/approvals');
+    if (body is List) {
+      return body
+          .whereType<Map>()
+          .map((entry) => ApprovalRequest.fromJson(Map<String, Object?>.from(entry)))
+          .toList(growable: false);
+    }
+    throw const AlsException('Unexpected approvals response.');
+  }
+
+  Future<Map<String, Object?>> decide(
+    String id, {
+    required bool approve,
+  }) async {
+    final body = await _request(
+      'POST',
+      '/v1/approvals/${Uri.encodeComponent(id)}',
+      body: jsonEncode({'approve': approve}),
+    );
+    if (body is Map) {
+      return Map<String, Object?>.from(body);
+    }
+    throw const AlsException('Unexpected approval response.');
+  }
+
+  Future<Object?> _request(String method, String path, {String? body}) async {
     final target = await endpoint();
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 3);
     try {
-      final request = await client
-          .getUrl(Uri.parse('http://127.0.0.1:${target.port}$path'))
-          .timeout(const Duration(seconds: 5));
+      final uri = Uri.parse('http://127.0.0.1:${target.port}$path');
+      final request = await client.openUrl(method, uri).timeout(
+            const Duration(seconds: 5),
+          );
       request.headers
           .set(HttpHeaders.authorizationHeader, 'Bearer ${target.token}');
+      if (body != null) {
+        request.headers.contentType = ContentType.json;
+        request.write(body);
+      }
       final response =
           await request.close().timeout(const Duration(seconds: 10));
-      final body = await response.transform(utf8.decoder).join();
+      final payload = await response.transform(utf8.decoder).join();
       if (response.statusCode != HttpStatus.ok) {
         throw AlsException('The Agent Local Service returned ${response.statusCode}.');
       }
-      return jsonDecode(body);
+      return jsonDecode(payload);
     } on SocketException {
       throw const AlsException('The Agent Local Service is not reachable.');
     } on TimeoutException {

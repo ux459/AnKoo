@@ -7,10 +7,10 @@ import 'package:flutter_pty/flutter_pty.dart';
 
 import 'als_client.dart';
 
-/// Starts and keeps the Agent Local Service alive for one app session.
+/// Starts the Agent Local Service and restarts it when it stops answering.
 ///
-/// M0 starts `alsd` on demand; a dedicated supervisor process arrives later and
-/// will take over the restart policy.
+/// This is the M1 supervisor: a per-session watchdog. A dedicated service with
+/// task tracking replaces it later.
 class AlsSupervisor {
   AlsSupervisor(this.runtime);
 
@@ -18,12 +18,18 @@ class AlsSupervisor {
 
   Pty? _pty;
   StreamSubscription<Uint8List>? _output;
+  Timer? _watchdog;
+  bool _checking = false;
+  bool _disposed = false;
 
   bool get isRunning => _pty != null;
 
   Future<bool> ensureRunning({
     Duration timeout = const Duration(seconds: 12),
   }) async {
+    if (_disposed) {
+      return false;
+    }
     final client = AlsClient(Directory(runtime.home));
     if (await _reachable(client)) {
       return true;
@@ -42,6 +48,31 @@ class AlsSupervisor {
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
     return false;
+  }
+
+  void startWatching() {
+    if (_disposed || _watchdog != null) {
+      return;
+    }
+    _watchdog = Timer.periodic(const Duration(seconds: 15), (_) {
+      unawaited(_watch());
+    });
+  }
+
+  Future<void> _watch() async {
+    if (_disposed || _checking || !isRunning) {
+      return;
+    }
+    _checking = true;
+    try {
+      final client = AlsClient(Directory(runtime.home));
+      if (await _reachable(client)) {
+        return;
+      }
+      await ensureRunning();
+    } finally {
+      _checking = false;
+    }
   }
 
   bool _start() {
@@ -87,5 +118,10 @@ class AlsSupervisor {
     _pty = null;
   }
 
-  void dispose() => _stop();
+  void dispose() {
+    _disposed = true;
+    _watchdog?.cancel();
+    _watchdog = null;
+    _stop();
+  }
 }

@@ -59,21 +59,44 @@ Body fields:
 | `timeoutSeconds` | `30` | Clamped to 300 seconds |
 
 Response fields: `exitCode`, `output` (last 256 KiB), `truncated`, `timedOut`,
-`requiresApproval`, `reason`, `durationMs`.
+`requiresApproval`, `approvalId`, `reason`, `durationMs`.
 
-When a command matches the approval policy, the service returns HTTP 200 with
-`requiresApproval: true` and a `reason`, does not run it, and records the
-decision in the audit log.
+When a command matches the approval policy, the service queues it, returns HTTP
+200 with `requiresApproval: true`, an `approvalId`, and a `reason`, and does not
+run it. The request waits in the approval list for ten minutes.
+
+## `GET /v1/approvals`
+
+Returns the pending approval requests as JSON, oldest first. Each entry has
+`id`, `command`, `cwd`, `reason`, `status`, and `createdAt`.
+
+## `POST /v1/approvals/{id}`
+
+```sh
+curl -s -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"approve":true}' \
+  "http://127.0.0.1:$PORT/v1/approvals/$ID"
+```
+
+`{"approve":false}` marks the request denied. `{"approve":true}` runs the queued
+command and returns `{"status":"executed","result":{…}}` with the usual exec
+fields. Deciding twice returns `409`, an unknown id returns `404`, and an expired
+request returns `410`.
+
+The **Approvals** screen in the app lists pending requests with the command and
+reason, and approves or denies them.
 
 ## `GET /v1/audit?limit=20`
 
 Returns the most recent audit entries as JSON, oldest first. Each entry records
-the UTC time, action, command, decision (`executed` or `requires_approval`),
-exit code, duration, and output size. The log lives at `/root/.als/audit.jsonl`.
+the UTC time, action, command, decision (`executed`, `failed`,
+`requires_approval`, `denied`, or `executed` after approval), approval id, exit
+code, duration, and output size. The log lives at `/root/.als/audit.jsonl`.
 
 ## Approval policy
 
-Until the approval UI lands, these commands are refused with a reason:
+These commands are queued for approval instead of running immediately:
 
 - recursive deletion of `/`
 - `mkfs`, `dd if=…`, writes to `/dev/…`
@@ -85,8 +108,11 @@ Until the approval UI lands, these commands are refused with a reason:
 
 - Output is capped at 256 KiB; only the tail is returned.
 - Commands are killed when their timeout expires and report `timedOut: true`.
-- `alsd` is started by the app when a terminal opens. A dedicated supervisor
-  with restart and task tracking is the next milestone.
+- `alsd` is started by the app when a terminal opens, probed every 15 seconds,
+  and restarted when it stops answering. A dedicated supervisor with task
+  tracking replaces the watchdog later.
+- Open terminal sessions also start an Android foreground service so the Linux
+  process is less likely to be killed in the background.
 - Manual start inside the container:
 
 ```sh

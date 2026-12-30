@@ -7,21 +7,22 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
 const testToken = "test-token"
 
 func newTestServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	s := &server{
-		started:  time.Now(),
-		token:    testToken,
-		stateDir: t.TempDir(),
-	}
-	server := httptest.NewServer(newMux(s))
-	t.Cleanup(server.Close)
+	_, server := newTestServerWithState(t)
 	return server
+}
+
+func newTestServerWithState(t *testing.T) (*server, *httptest.Server) {
+	t.Helper()
+	service := newServer(t.TempDir(), testToken)
+	server := httptest.NewServer(newMux(service))
+	t.Cleanup(server.Close)
+	return service, server
 }
 
 func doRequest(t *testing.T, server *httptest.Server, method, path, token string, body string) (*http.Response, []byte) {
@@ -189,6 +190,150 @@ func TestExecRequiresApproval(t *testing.T) {
 	}
 	if len(entries) != 1 || entries[0]["decision"] != "requires_approval" {
 		t.Fatalf("unexpected audit entries: %v", entries)
+	}
+}
+
+func TestApprovalRequestCanBeDenied(t *testing.T) {
+	_, server := newTestServerWithState(t)
+	_, payload := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/exec",
+		testToken,
+		`{"command":"rm -rf /"}`,
+	)
+	var requested execResponse
+	if err := json.Unmarshal(payload, &requested); err != nil {
+		t.Fatalf("decode exec: %v", err)
+	}
+	if requested.ApprovalID == "" {
+		t.Fatal("expected an approval id")
+	}
+
+	_, listPayload := doRequest(t, server, http.MethodGet, "/v1/approvals", testToken, "")
+	var pending []approvalRequest
+	if err := json.Unmarshal(listPayload, &pending); err != nil {
+		t.Fatalf("decode approvals: %v", err)
+	}
+	if len(pending) != 1 || pending[0].ID != requested.ApprovalID {
+		t.Fatalf("unexpected pending approvals: %+v", pending)
+	}
+
+	response, decisionPayload := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/approvals/"+requested.ApprovalID,
+		testToken,
+		`{"approve":false}`,
+	)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.StatusCode)
+	}
+	var decision approvalDecisionResponse
+	if err := json.Unmarshal(decisionPayload, &decision); err != nil {
+		t.Fatalf("decode decision: %v", err)
+	}
+	if decision.Status != "denied" {
+		t.Fatalf("status = %q, want denied", decision.Status)
+	}
+
+	_, afterPayload := doRequest(t, server, http.MethodGet, "/v1/approvals", testToken, "")
+	var remaining []approvalRequest
+	if err := json.Unmarshal(afterPayload, &remaining); err != nil {
+		t.Fatalf("decode approvals: %v", err)
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("pending approvals = %d, want 0", len(remaining))
+	}
+}
+
+func TestApprovalCanExecuteACommand(t *testing.T) {
+	service, server := newTestServerWithState(t)
+	request := service.addApproval("echo approved-ankoo", t.TempDir(), "test approval")
+
+	response, payload := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/approvals/"+request.ID,
+		testToken,
+		`{"approve":true}`,
+	)
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", response.StatusCode)
+	}
+	var decision approvalDecisionResponse
+	if err := json.Unmarshal(payload, &decision); err != nil {
+		t.Fatalf("decode decision: %v", err)
+	}
+	if decision.Status != "executed" {
+		t.Fatalf("status = %q, want executed", decision.Status)
+	}
+	if decision.Result == nil {
+		t.Fatal("expected an exec result")
+	}
+	if decision.Result.ExitCode != 0 {
+		t.Fatalf("exitCode = %d, want 0 (%s)", decision.Result.ExitCode, decision.Result.Output)
+	}
+	if !strings.Contains(decision.Result.Output, "approved-ankoo") {
+		t.Fatalf("output = %q, want it to contain approved-ankoo", decision.Result.Output)
+	}
+}
+
+func TestApprovalValidation(t *testing.T) {
+	service, server := newTestServerWithState(t)
+	request := service.addApproval("echo once", t.TempDir(), "test approval")
+
+	first, _ := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/approvals/"+request.ID,
+		testToken,
+		`{"approve":false}`,
+	)
+	if first.StatusCode != http.StatusOK {
+		t.Fatalf("first decision status = %d, want 200", first.StatusCode)
+	}
+
+	second, _ := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/approvals/"+request.ID,
+		testToken,
+		`{"approve":false}`,
+	)
+	if second.StatusCode != http.StatusConflict {
+		t.Fatalf("second decision status = %d, want 409", second.StatusCode)
+	}
+
+	missing, _ := doRequest(
+		t,
+		server,
+		http.MethodPost,
+		"/v1/approvals/missing",
+		testToken,
+		`{"approve":false}`,
+	)
+	if missing.StatusCode != http.StatusNotFound {
+		t.Fatalf("missing decision status = %d, want 404", missing.StatusCode)
+	}
+}
+
+func TestStatusCountsPendingApprovals(t *testing.T) {
+	_, server := newTestServerWithState(t)
+	doRequest(t, server, http.MethodPost, "/v1/exec", testToken, `{"command":"reboot"}`)
+
+	_, payload := doRequest(t, server, http.MethodGet, "/v1/status", testToken, "")
+	var status statusResponse
+	if err := json.Unmarshal(payload, &status); err != nil {
+		t.Fatalf("decode status: %v", err)
+	}
+	if status.PendingApprovals != 1 {
+		t.Fatalf("pendingApprovals = %d, want 1", status.PendingApprovals)
 	}
 }
 

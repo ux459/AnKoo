@@ -54,20 +54,40 @@ curl -s -X POST \
 | `timeoutSeconds` | `30` | 最大 300 秒 |
 
 响应字段：`exitCode`、`output`（最后 256 KiB）、`truncated`、`timedOut`、
-`requiresApproval`、`reason`、`durationMs`。
+`requiresApproval`、`approvalId`、`reason`、`durationMs`。
 
-命中审批策略时返回 HTTP 200 且 `requiresApproval: true` 与原因，不执行命令，
-并把决策写入审计日志。
+命中审批策略时，命令会进入待审批队列，返回 HTTP 200 与 `requiresApproval: true`、
+`approvalId` 与原因，不会立即执行。请求会在审批列表中等待十分钟。
+
+## `GET /v1/approvals`
+
+按时间顺序返回待审批请求（JSON）。每条包含 `id`、`command`、`cwd`、`reason`、
+`status` 与 `createdAt`。
+
+## `POST /v1/approvals/{id}`
+
+```sh
+curl -s -X POST \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"approve":true}' \
+  "http://127.0.0.1:$PORT/v1/approvals/$ID"
+```
+
+`{"approve":false}` 标记为拒绝；`{"approve":true}` 会执行排队的命令，并返回
+`{"status":"executed","result":{…}}`（字段与 exec 相同）。重复决策返回 `409`，
+未知 id 返回 `404`，过期请求返回 `410`。
+
+应用内的 **待审批** 页面会列出请求、命令与原因，并提供批准/拒绝。
 
 ## `GET /v1/audit?limit=20`
 
 按时间顺序返回最近审计记录（JSON）。每条包含 UTC 时间、动作、命令、决策
-（`executed` 或 `requires_approval`）、退出码、耗时与输出大小。日志位于
-`/root/.als/audit.jsonl`。
+（`executed`、`failed`、`requires_approval`、`denied` 或审批后的 `executed`）、
+审批 id、退出码、耗时与输出大小。日志位于 `/root/.als/audit.jsonl`。
 
 ## 审批策略
 
-审批界面落地前，以下命令会被拒绝并给出原因：
+以下命令会进入审批队列，而不是立即执行：
 
 - 递归删除 `/`
 - `mkfs`、`dd if=…`、写入 `/dev/…`
@@ -79,7 +99,8 @@ curl -s -X POST \
 
 - 输出上限 256 KiB，只返回尾部。
 - 超时会杀死命令并返回 `timedOut: true`。
-- `alsd` 由应用在打开终端时启动；带重启与任务跟踪的 Supervisor 是下一里程碑。
+- `alsd` 由应用在打开终端时启动，并有 15 秒守护检查：无响应时会自动重启。
+- 会话期间应用会启动 Android 前台服务，降低后台被杀导致运行时中断的概率。
 - 也可以在容器内手动启动：
 
 ```sh

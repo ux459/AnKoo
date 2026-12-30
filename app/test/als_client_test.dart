@@ -20,21 +20,34 @@ void main() {
         return;
       }
       request.response.headers.contentType = ContentType.json;
-      switch (request.uri.path) {
-        case '/v1/status':
-          request.response.write(
-            jsonEncode({'service': 'ankoo-als', 'version': '0.1.0'}),
-          );
-          break;
-        case '/v1/audit':
-          request.response.write(
-            jsonEncode([
-              {'action': 'exec', 'decision': 'executed'},
-            ]),
-          );
-          break;
-        default:
-          request.response.statusCode = HttpStatus.notFound;
+      final path = request.uri.path;
+      if (path == '/v1/status') {
+        request.response.write(
+          jsonEncode({'service': 'ankoo-als', 'version': '0.1.0'}),
+        );
+      } else if (path == '/v1/audit') {
+        request.response.write(
+          jsonEncode([
+            {'action': 'exec', 'decision': 'executed'},
+          ]),
+        );
+      } else if (path == '/v1/approvals') {
+        request.response.write(
+          jsonEncode([
+            {
+              'id': 'abc',
+              'command': 'apt-get install -y git',
+              'reason': 'package installation or removal',
+              'status': 'pending',
+              'createdAt': '2026-01-01T00:00:00Z',
+            },
+          ]),
+        );
+      } else if (path.startsWith('/v1/approvals/') &&
+          request.method == 'POST') {
+        request.response.write(jsonEncode({'status': 'executed'}));
+      } else {
+        request.response.statusCode = HttpStatus.notFound;
       }
       await request.response.close();
     });
@@ -60,6 +73,19 @@ void main() {
 
     final audit = await client.audit(limit: 5);
     expect(audit.single['decision'], 'executed');
+  });
+
+  test('reads and decides approvals', () async {
+    final client = AlsClient(home);
+
+    final approvals = await client.approvals();
+    expect(approvals, hasLength(1));
+    expect(approvals.single.id, 'abc');
+    expect(approvals.single.command, 'apt-get install -y git');
+    expect(approvals.single.reason, 'package installation or removal');
+
+    final decision = await client.decide('abc', approve: true);
+    expect(decision['status'], 'executed');
   });
 
   test('reports a missing endpoint', () async {

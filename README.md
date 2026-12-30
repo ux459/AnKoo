@@ -7,6 +7,7 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">Download the technical preview · 下载技术预览版</a></p>
   <p>
     <a href="#about-ankoo">About</a> ·
+    <a href="#whats-new-in-build-6">Build 6</a> ·
     <a href="#whats-new-in-build-5">Build 5</a> ·
     <a href="#whats-new-in-build-4">Build 4</a> ·
     <a href="#what-build-3-fixes">Build 3</a> ·
@@ -44,6 +45,33 @@ available offline; refreshing package indexes and installing software with
 > signing, and in-app legal screens are in place and CI-tested; behaviour still
 > needs validation on real Android hardware. PRoot provides a userspace
 > environment, **not a security boundary**.
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="whats-new-in-build-6"></a>
+
+## What's new in build 6
+
+Technical preview build 6 (`0.1.3+6`) puts a person in control of the agent
+runtime:
+
+- **Approvals.** Dangerous commands are queued instead of running. `exec`
+  returns an `approvalId`, `GET /v1/approvals` lists pending requests, and
+  `POST /v1/approvals/{id}` approves (and executes) or denies. Requests expire
+  after ten minutes.
+- **Approvals in the app.** The terminal menu shows the exact command,
+  directory, reason, and time, with Approve and Deny actions. Every decision is
+  audited.
+- **Session supervisor.** `alsd` is probed every 15 seconds and restarted when
+  it stops answering.
+- **Foreground session.** Opening a terminal starts an AnKooOS foreground
+  service, which makes Android less likely to kill the Linux session in the
+  background.
+- **Image v5.** The runtime is rebuilt as `ankoo-debian-trixie-arm64-v5`; `alsc`
+  also reaches the approval endpoints.
+
+See [`docs/als.md`](docs/als.md) ([中文](docs/als.zh.md)) for the approval
+protocol.
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -86,9 +114,9 @@ limits, and approval policy.
 `alsd` binds to `127.0.0.1:0`, writes `/root/.als/endpoint.json` with its port
 and a 32-byte token, and requires `Authorization: Bearer <token>` on every
 request. PRoot is still a userspace environment, **not a security boundary**:
-`exec` runs as root inside the container, so the approval policy refuses
+`exec` runs as root inside the container, so the approval policy queues
 recursive deletes, disk writes, power changes, package changes, and
-download-into-shell commands until an approval flow exists.
+download-into-shell commands until a person approves them in the app.
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -154,8 +182,9 @@ issue reported against the previous preview:
 
 | Today | Next |
 | --- | --- |
-| Bundled Debian Trixie ARM64 rootfs | Approval flow for dangerous agent actions |
-| ALS status, exec, and audit over loopback | Supervisor with restarts and task tracking |
+| Bundled Debian Trixie ARM64 rootfs | Recipe-based environment profiles |
+| ALS status, exec, audit, and approvals | Task queue with background jobs |
+| Session supervisor and foreground service | OTA updates with rollback |
 | Verified, staged, validated extraction | Optional Git, SSH, XFCE, VNC and noVNC plugins |
 | Flutter terminal with English and Chinese UI | Plugin manager, themes, and richer terminal UI |
 | Stable preview signing and adaptive icon | Release signing backed by repository secrets |
@@ -292,7 +321,7 @@ agreements**.
 
 AnKoo is in a long-running breaking-change RC phase. Keep `MAJOR.MINOR` fixed
 at `0.1` and advance `PATCH` for each product iteration. The current technical
-preview is build 5 (`0.1.2+5`) and is available from the
+preview is build 6 (`0.1.3+6`) and is available from the
 [Releases page](https://github.com/ux459/AnKoo/releases). See
 [`docs/release-versioning.md`](docs/release-versioning.md)
 ([中文](docs/release-versioning.zh.md)) for version, Android build-number,
