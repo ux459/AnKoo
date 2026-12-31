@@ -1,0 +1,40 @@
+{
+  "id": "official.agent.team",
+  "name": "Agent Team",
+  "version": "1.0.0",
+  "abi": 1,
+  "publisher": "AnKoo",
+  "license": "MPL-2.0",
+  "entry": "code.wasm",
+  "provides": {
+    "slots": ["team.panel"],
+    "services": ["agent.session", "agent.tool"]
+  },
+  "requires": [
+    { "service": "workspace.files", "reason": "agents read and write project files" },
+    { "service": "editor.buffer", "reason": "agents propose edits the IDE renders" },
+    { "slot": "shell.hall", "reason": "the team shows up on the hall" }
+  ],
+  "contributes": [
+    { "slot": "kernel.overlay", "view": "team.panel", "order": 5 },
+    {
+      "slot": "kernel.boot",
+      "view": "team.bootHook",
+      "order": 50,
+      "label": { "en": "Resume agent sessions", "zh": "恢复智能体会话" }
+    },
+    {
+      "slot": "shell.menu.items",
+      "view": "team.menuEntry",
+      "order": 40,
+      "label": { "en": "Agent Team", "zh": "智能体团队" }
+    }
+  ],
+  "capabilities": [
+    "model.infer",
+    "approval.request",
+    "audit.append",
+    "agent.spawn:3",
+    "fs.read:workspace"
+  ]
+}

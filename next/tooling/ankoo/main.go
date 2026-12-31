@@ -1,0 +1,338 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"flag"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+const manifestFileName = "manifest.json"
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+		os.Exit(2)
+	}
+
+	var err error
+	switch os.Args[1] {
+	case "pack":
+		err = runPack(os.Args[2:])
+	case "inspect":
+		err = runInspect(os.Args[2:])
+	case "verify":
+		err = runVerify(os.Args[2:])
+	case "plan":
+		err = runPlan(os.Args[2:])
+	case "validate":
+		err = runValidate(os.Args[2:])
+	case "keygen":
+		err = runKeygen(os.Args[2:])
+	case "-h", "--help", "help":
+		usage()
+		return
+	default:
+		err = fmt.Errorf("unknown command %q", os.Args[1])
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ankoo: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+func usage() {
+	fmt.Fprint(os.Stderr, `ankoo - pack, inspect and plan .ankoo modules
+
+  ankoo pack      -dir <module-dir> [-out file.ankoo] [-key private.pem]
+  ankoo inspect   <file.ankoo>
+  ankoo verify    -pub public.pem <file.ankoo>
+  ankoo plan      <file.ankoo>...
+  ankoo validate  -dir <module-dir> | <manifest.json>
+  ankoo keygen    -out <prefix>
+
+A module is one file: manifest, code and assets travel together, so a shipped
+client can mount it later without a rebuild.
+`)
+}
+
+func runPack(args []string) error {
+	flags := flag.NewFlagSet("pack", flag.ExitOnError)
+	dir := flags.String("dir", "", "module directory holding manifest.json")
+	out := flags.String("out", "", "output .ankoo path")
+	keyPath := flags.String("key", "", "Ed25519 private key PEM (omit for an unsigned dev build)")
+	flags.Parse(args)
+
+	if *dir == "" {
+		return fmt.Errorf("pack needs -dir")
+	}
+	manifest, payload, err := readModuleDir(*dir)
+	if err != nil {
+		return err
+	}
+
+	var key ed25519.PrivateKey
+	if *keyPath != "" {
+		key, err = LoadPrivateKey(*keyPath)
+		if err != nil {
+			return fmt.Errorf("read signing key: %w", err)
+		}
+	}
+
+	data, err := BuildPackage(manifest, payload, key)
+	if err != nil {
+		return err
+	}
+
+	target := *out
+	if target == "" {
+		target = manifest.ID + ".ankoo"
+	}
+	if err := os.WriteFile(target, data, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("packed %s %s -> %s (%d bytes, %s)\n",
+		manifest.ID, manifest.Version, target, len(data), signedLabel(key != nil))
+	return nil
+}
+
+func runInspect(args []string) error {
+	flags := flag.NewFlagSet("inspect", flag.ExitOnError)
+	flags.Parse(args)
+	if flags.NArg() != 1 {
+		return fmt.Errorf("inspect needs exactly one .ankoo file")
+	}
+	pkg, err := loadPackage(flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	m := pkg.Manifest
+	fmt.Printf("id:          %s\n", m.ID)
+	fmt.Printf("version:     %s\n", m.Version)
+	fmt.Printf("abi:         %d\n", m.ABI)
+	fmt.Printf("license:     %s\n", m.License)
+	if m.Publisher != "" {
+		fmt.Printf("publisher:   %s\n", m.Publisher)
+	}
+	if m.Entry != "" {
+		fmt.Printf("entry:       %s\n", m.Entry)
+	}
+	fmt.Printf("signature:   %s\n", signedLabel(pkg.Signed()))
+	fmt.Printf("digest:      %s\n", hex.EncodeToString(pkg.Digest[:]))
+
+	if len(m.Provides.Slots) > 0 {
+		fmt.Printf("provides:    %s\n", strings.Join(m.Provides.Slots, ", "))
+	}
+	if len(m.Provides.Services) > 0 {
+		fmt.Printf("services:    %s\n", strings.Join(m.Provides.Services, ", "))
+	}
+	if len(m.Requires) > 0 {
+		var names []string
+		for _, requirement := range m.Requires {
+			if requirement.Slot != "" {
+				names = append(names, "slot:"+requirement.Slot)
+			} else {
+				names = append(names, "service:"+requirement.Service)
+			}
+		}
+		fmt.Printf("requires:    %s\n", strings.Join(names, ", "))
+	}
+	if len(m.Capabilities) > 0 {
+		fmt.Printf("capabilities:%s\n", " "+strings.Join(m.Capabilities, ", "))
+	}
+	if len(m.Contributes) > 0 {
+		fmt.Println("contributes:")
+		for _, contribution := range m.Contributes {
+			fmt.Printf("  - %s -> %s (order %d)\n", contribution.Slot, contribution.View, contribution.Order)
+		}
+	}
+
+	names := make([]string, 0, len(pkg.Files))
+	for name := range pkg.Files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	fmt.Printf("files:       %d (%s)\n", len(names), strings.Join(names, ", "))
+	return nil
+}
+
+func runVerify(args []string) error {
+	flags := flag.NewFlagSet("verify", flag.ExitOnError)
+	pubPath := flags.String("pub", "", "Ed25519 public key PEM")
+	flags.Parse(args)
+	if *pubPath == "" || flags.NArg() != 1 {
+		return fmt.Errorf("verify needs -pub <public.pem> <file.ankoo>")
+	}
+	pkg, err := loadPackage(flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	publicKey, err := LoadPublicKey(*pubPath)
+	if err != nil {
+		return fmt.Errorf("read public key: %w", err)
+	}
+	if err := pkg.VerifySignature(publicKey); err != nil {
+		return err
+	}
+	fmt.Printf("ok: %s %s is signed by the supplied key\n", pkg.Manifest.ID, pkg.Manifest.Version)
+	return nil
+}
+
+func runPlan(args []string) error {
+	flags := flag.NewFlagSet("plan", flag.ExitOnError)
+	flags.Parse(args)
+	if flags.NArg() == 0 {
+		return fmt.Errorf("plan needs at least one .ankoo file")
+	}
+
+	var modules []Module
+	for _, path := range flags.Args() {
+		pkg, err := loadPackage(path)
+		if err != nil {
+			return err
+		}
+		modules = append(modules, Module{
+			Manifest: pkg.Manifest,
+			Source:   path,
+			Signed:   pkg.Signed(),
+			Official: strings.HasPrefix(pkg.Manifest.ID, "official."),
+		})
+	}
+
+	resolution, err := Resolve(modules)
+	fmt.Print(resolution.Render())
+	return err
+}
+
+func runValidate(args []string) error {
+	flags := flag.NewFlagSet("validate", flag.ExitOnError)
+	dir := flags.String("dir", "", "module directory holding manifest.json")
+	flags.Parse(args)
+
+	path := *dir
+	if path == "" {
+		if flags.NArg() != 1 {
+			return fmt.Errorf("validate needs -dir <module-dir> or a manifest.json path")
+		}
+		path = flags.Arg(0)
+	}
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		path = filepath.Join(path, manifestFileName)
+	}
+	manifest, err := readManifest(path)
+	if err != nil {
+		return err
+	}
+	if issues := manifest.Validate(); len(issues) > 0 {
+		return fmt.Errorf("%s is invalid:\n  %s", path, strings.Join(issues, "\n  "))
+	}
+	fmt.Printf("ok: %s %s is valid\n", manifest.ID, manifest.Version)
+	return nil
+}
+
+func runKeygen(args []string) error {
+	flags := flag.NewFlagSet("keygen", flag.ExitOnError)
+	out := flags.String("out", "publisher", "output prefix for <prefix>.key and <prefix>.pub")
+	flags.Parse(args)
+
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return err
+	}
+	encodedPrivate, err := x509.MarshalPKCS8PrivateKey(privateKey)
+	if err != nil {
+		return err
+	}
+	encodedPublic, err := x509.MarshalPKIXPublicKey(publicKey)
+	if err != nil {
+		return err
+	}
+	privatePEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encodedPrivate})
+	publicPEM := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: encodedPublic})
+	if err := os.WriteFile(*out+".key", privatePEM, 0o600); err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out+".pub", publicPEM, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %s.key and %s.pub\n", *out, *out)
+	return nil
+}
+
+func loadPackage(path string) (*Package, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	pkg, err := ParsePackage(data)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return pkg, nil
+}
+
+func readManifest(path string) (*Manifest, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var manifest Manifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return nil, fmt.Errorf("%s is not valid JSON: %w", path, err)
+	}
+	return &manifest, nil
+}
+
+// readModuleDir turns a module directory into a manifest plus payload files.
+// manifest.json itself never enters the payload: it is the manifest section.
+func readModuleDir(dir string) (*Manifest, map[string][]byte, error) {
+	manifestPath := filepath.Join(dir, manifestFileName)
+	manifest, err := readManifest(manifestPath)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	payload := map[string][]byte{}
+	err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		relative, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		relative = filepath.ToSlash(relative)
+		if relative == manifestFileName {
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		payload[relative] = content
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return manifest, payload, nil
+}
+
+func signedLabel(signed bool) string {
+	if signed {
+		return "signed"
+	}
+	return "unsigned (development only)"
+}

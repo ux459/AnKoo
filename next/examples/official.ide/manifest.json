@@ -1,0 +1,26 @@
+{
+  "id": "official.ide",
+  "name": "AnKoo IDE",
+  "version": "1.0.0",
+  "abi": 1,
+  "publisher": "AnKoo",
+  "license": "MPL-2.0",
+  "entry": "code.wasm",
+  "provides": {
+    "slots": ["ide.sidebar", "ide.panel"],
+    "services": ["workspace.files", "editor.buffer", "tasks.run"]
+  },
+  "requires": [
+    { "slot": "shell.menu.items", "reason": "the IDE is opened from the shell menu" }
+  ],
+  "contributes": [
+    {
+      "slot": "shell.menu.items",
+      "view": "ide.menuEntry",
+      "order": 10,
+      "label": { "en": "Code", "zh": "代码" }
+    },
+    { "slot": "shell.hall", "view": "ide.hallCard", "order": 10 }
+  ],
+  "capabilities": ["fs.read", "fs.write:workspace", "proc.spawn", "net.http"]
+}

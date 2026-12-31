@@ -1,0 +1,22 @@
+{
+  "id": "official.shell.base",
+  "name": "AnKoo Shell",
+  "version": "1.0.0",
+  "abi": 1,
+  "publisher": "AnKoo",
+  "license": "MPL-2.0",
+  "entry": "code.wasm",
+  "provides": {
+    "slots": ["shell.menu", "shell.menu.items", "shell.hall", "shell.settings"],
+    "services": ["shell.navigate"]
+  },
+  "contributes": [
+    { "slot": "kernel.root", "view": "base.shell" },
+    {
+      "slot": "kernel.locale",
+      "view": "base.locale",
+      "label": { "en": "English", "zh": "简体中文" }
+    }
+  ],
+  "capabilities": ["ui.render", "storage.read:shell-state"]
+}

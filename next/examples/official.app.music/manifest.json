@@ -1,0 +1,23 @@
+{
+  "id": "official.app.music",
+  "name": "Music",
+  "version": "1.0.0",
+  "abi": 1,
+  "publisher": "AnKoo",
+  "license": "MPL-2.0",
+  "entry": "code.wasm",
+  "requires": [
+    { "slot": "shell.menu.items", "reason": "the hamburger menu must already exist" }
+  ],
+  "contributes": [
+    {
+      "slot": "shell.menu.items",
+      "view": "music.menuEntry",
+      "icon": "assets/music.svg",
+      "order": 20,
+      "label": { "en": "Music", "zh": "音乐" }
+    },
+    { "slot": "shell.hall", "view": "music.hallCard", "order": 30 }
+  ],
+  "capabilities": ["audio.play", "fs.read:music-library"]
+}
