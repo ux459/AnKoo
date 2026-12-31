@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 ROOTFS_ASSET = "assets/runtime/rootfs-arm64.tar"
 CHECKSUM_ASSET = "assets/runtime/rootfs-arm64.sha256"
-ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v5"
+ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v6"
 NATIVE_LIBRARIES = (
     "libproot.so",
     "libproot-loader.so",
@@ -61,6 +61,19 @@ def verify_apk(apk_path: Path) -> None:
                 marker = archive.extractfile(marker_entry) if marker_entry else None
                 if marker is None or ROOTFS_VERSION not in marker.read().decode("utf-8"):
                     raise ValueError("APK rootfs is missing the expected AnKoo release marker.")
+
+                present = {entry.name.removeprefix("./") for entry in members}
+                expected = {
+                    "usr/local/bin/alsd": "Agent Local Service",
+                    "usr/local/bin/alsc": "ALS client",
+                    "root/recipes/dev-tools.yaml": "example recipe",
+                }
+                missing = sorted(name for name in expected if name not in present)
+                if missing:
+                    raise ValueError(
+                        "APK rootfs is missing: "
+                        + ", ".join(f"{name} ({expected[name]})" for name in missing)
+                    )
 
         for library in NATIVE_LIBRARIES:
             if f"lib/arm64-v8a/{library}" not in names:

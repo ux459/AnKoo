@@ -32,7 +32,7 @@ import (
 
 const (
 	serviceName       = "ankoo-als"
-	serviceVersion    = "0.2.0"
+	serviceVersion    = "0.3.0"
 	maxOutputBytes    = 256 * 1024
 	defaultTimeout    = 30 * time.Second
 	maxExecTimeout    = 5 * time.Minute
@@ -66,10 +66,11 @@ type endpoint struct {
 }
 
 type server struct {
-	started  time.Time
-	token    string
-	stateDir string
-	auditMu  sync.Mutex
+	started    time.Time
+	token      string
+	stateDir   string
+	recipesDir string
+	auditMu    sync.Mutex
 
 	approvalMu sync.Mutex
 	approvals  map[string]*approvalRequest
@@ -112,6 +113,11 @@ type approvalRequest struct {
 	Reason    string `json:"reason"`
 	Status    string `json:"status"`
 	CreatedAt string `json:"createdAt"`
+
+	// kind distinguishes a shell command from a recipe application; recipePath
+	// points at the document that is applied once a person approves.
+	kind       string
+	recipePath string
 }
 
 type approvalDecision struct {
@@ -186,10 +192,11 @@ func main() {
 
 func newServer(stateDir, token string) *server {
 	return &server{
-		started:   time.Now(),
-		token:     token,
-		stateDir:  stateDir,
-		approvals: make(map[string]*approvalRequest),
+		started:    time.Now(),
+		token:      token,
+		stateDir:   stateDir,
+		recipesDir: defaultRecipesDir,
+		approvals:  make(map[string]*approvalRequest),
 	}
 }
 
@@ -200,6 +207,8 @@ func newMux(s *server) *http.ServeMux {
 	mux.Handle("/v1/audit", s.authorized(http.HandlerFunc(s.handleAudit)))
 	mux.Handle("/v1/approvals", s.authorized(http.HandlerFunc(s.handleApprovals)))
 	mux.Handle("/v1/approvals/", s.authorized(http.HandlerFunc(s.handleApprovalDecision)))
+	mux.Handle("/v1/recipes", s.authorized(http.HandlerFunc(s.handleRecipes)))
+	mux.Handle("/v1/recipes/", s.authorized(http.HandlerFunc(s.handleRecipe)))
 	return mux
 }
 
@@ -262,7 +271,7 @@ func (s *server) handleExec(w http.ResponseWriter, r *http.Request) {
 
 	started := time.Now()
 	if reason := approvalReason(command); reason != "" {
-		approval := s.addApproval(command, request.Cwd, reason)
+		approval := s.addApproval(command, request.Cwd, reason, "exec", "")
 		s.record(auditEntry{
 			Time:       time.Now().UTC().Format(time.RFC3339Nano),
 			Action:     "exec",
@@ -390,16 +399,18 @@ func (s *server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, entries)
 }
 
-func (s *server) addApproval(command, cwd, reason string) approvalRequest {
+func (s *server) addApproval(command, cwd, reason, kind, recipePath string) approvalRequest {
 	s.approvalMu.Lock()
 	defer s.approvalMu.Unlock()
 	approval := &approvalRequest{
-		ID:        newID(),
-		Command:   command,
-		Cwd:       cwd,
-		Reason:    reason,
-		Status:    approvalStatusNew,
-		CreatedAt: time.Now().UTC().Format(time.RFC3339),
+		ID:         newID(),
+		Command:    command,
+		Cwd:        cwd,
+		Reason:     reason,
+		Status:     approvalStatusNew,
+		CreatedAt:  time.Now().UTC().Format(time.RFC3339),
+		kind:       kind,
+		recipePath: recipePath,
 	}
 	s.approvals[approval.ID] = approval
 	return *approval
@@ -454,6 +465,8 @@ func (s *server) decideApproval(id string, approve bool) (execResponse, string, 
 	}
 	command := approval.Command
 	cwd := approval.Cwd
+	kind := approval.kind
+	recipePath := approval.recipePath
 	if !approve {
 		approval.Status = "denied"
 		s.approvalMu.Unlock()
@@ -462,7 +475,12 @@ func (s *server) decideApproval(id string, approve bool) (execResponse, string, 
 	approval.Status = "approved"
 	s.approvalMu.Unlock()
 
-	result := runCommand(command, cwd, defaultTimeout)
+	var result execResponse
+	if kind == "recipe" {
+		result = s.applyRecipe(recipePath)
+	} else {
+		result = runCommand(command, cwd, defaultTimeout)
+	}
 
 	s.approvalMu.Lock()
 	approval.Status = "executed"
@@ -495,6 +513,13 @@ func runCommand(command, cwd string, timeout time.Duration) execResponse {
 	}
 	if timeout > maxExecTimeout {
 		timeout = maxExecTimeout
+	}
+	return runCommandWithin(command, cwd, timeout)
+}
+
+func runCommandWithin(command, cwd string, timeout time.Duration) execResponse {
+	if timeout <= 0 {
+		timeout = defaultTimeout
 	}
 	started := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)

@@ -87,6 +87,9 @@ request returns `410`.
 The **Approvals** screen in the app lists pending requests with the command and
 reason, and approves or denies them.
 
+Recipe applications from `/root/recipes` use the same queue; see
+[`recipes.md`](recipes.md) for the document format and lock files.
+
 ## `GET /v1/audit?limit=20`
 
 Returns the most recent audit entries as JSON, oldest first. Each entry records

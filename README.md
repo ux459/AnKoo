@@ -7,6 +7,7 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">Download the technical preview · 下载技术预览版</a></p>
   <p>
     <a href="#about-ankoo">About</a> ·
+    <a href="#whats-new-in-build-7">Build 7</a> ·
     <a href="#whats-new-in-build-6">Build 6</a> ·
     <a href="#whats-new-in-build-5">Build 5</a> ·
     <a href="#whats-new-in-build-4">Build 4</a> ·
@@ -45,6 +46,31 @@ available offline; refreshing package indexes and installing software with
 > signing, and in-app legal screens are in place and CI-tested; behaviour still
 > needs validation on real Android hardware. PRoot provides a userspace
 > environment, **not a security boundary**.
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="whats-new-in-build-7"></a>
+
+## What's new in build 7
+
+Technical preview build 7 (`0.1.4+7`) turns “an agent can run commands” into
+“an environment can be described, reviewed, and reproduced”:
+
+- **Recipes v0.** A small YAML document under `/root/recipes` lists packages,
+  files, and setup commands. The parser accepts only that structure and reports
+  the line number for anything else.
+- **Lock files.** `dev-tools.lock` records the recipe digest, rootfs and arch,
+  installed package versions, and a SHA-256 for every copied file, so the
+  environment can be reviewed in Git.
+- **Apply needs approval.** `POST /v1/recipes/apply` queues the run like any
+  other dangerous action; approving it installs packages, copies files, runs
+  setup, and refreshes the lock. The run is audited with its exit code.
+- **Recipes in the app.** The terminal menu lists every recipe with validation
+  state, packages, lock status, and Apply / Write lock actions.
+- **Image v6.** `ankoo-debian-trixie-arm64-v6` ships `alsd` 0.3.0, an example
+  recipe, and `alsc recipe-lock` / `alsc recipe-apply`.
+
+See [`docs/recipes.md`](docs/recipes.md) ([中文](docs/recipes.zh.md)).
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -110,6 +136,8 @@ limits, and approval policy.
 | `GET /v1/status` | Service version, AnKooOS release, architecture, uptime, memory |
 | `POST /v1/exec` | Run one shell command with `cwd` and timeout, return exit code and output |
 | `GET /v1/audit` | Recent audit entries from `/root/.als/audit.jsonl` |
+| `GET /v1/approvals` | Pending approval requests, including recipe applications |
+| `GET /v1/recipes` | Recipes under `/root/recipes` with validation and lock state |
 
 `alsd` binds to `127.0.0.1:0`, writes `/root/.als/endpoint.json` with its port
 and a 32-byte token, and requires `Authorization: Bearer <token>` on every
@@ -321,7 +349,7 @@ agreements**.
 
 AnKoo is in a long-running breaking-change RC phase. Keep `MAJOR.MINOR` fixed
 at `0.1` and advance `PATCH` for each product iteration. The current technical
-preview is build 6 (`0.1.3+6`) and is available from the
+preview is build 7 (`0.1.4+7`) and is available from the
 [Releases page](https://github.com/ux459/AnKoo/releases). See
 [`docs/release-versioning.md`](docs/release-versioning.md)
 ([中文](docs/release-versioning.zh.md)) for version, Android build-number,

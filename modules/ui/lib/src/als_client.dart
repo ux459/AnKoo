@@ -53,6 +53,58 @@ class ApprovalRequest {
   }
 }
 
+class RecipeSummary {
+  const RecipeSummary({
+    required this.name,
+    required this.path,
+    required this.description,
+    required this.packages,
+    required this.setup,
+    required this.files,
+    required this.locked,
+    required this.valid,
+    this.error,
+  });
+
+  final String name;
+  final String path;
+  final String description;
+  final List<String> packages;
+  final int setup;
+  final int files;
+  final bool locked;
+  final bool valid;
+  final String? error;
+
+  factory RecipeSummary.fromJson(Map<String, Object?> json) {
+    String text(String key, [String fallback = '']) {
+      final value = json[key];
+      return value is String ? value : fallback;
+    }
+
+    int count(String key) {
+      final value = json[key];
+      return value is int ? value : 0;
+    }
+
+    final packages = json['packages'];
+    final error = text('error');
+    return RecipeSummary(
+      name: text('name'),
+      path: text('path'),
+      description: text('description'),
+      packages: packages is List
+          ? packages.whereType<String>().toList(growable: false)
+          : const [],
+      setup: count('setup'),
+      files: count('files'),
+      locked: json['locked'] == true,
+      valid: json['valid'] != false,
+      error: error.isEmpty ? null : error,
+    );
+  }
+}
+
 class AlsClient {
   AlsClient(this.home);
 
@@ -119,6 +171,8 @@ class AlsClient {
       'POST',
       '/v1/approvals/${Uri.encodeComponent(id)}',
       body: jsonEncode({'approve': approve}),
+      // Approving can run a command or a recipe; leave room for installs.
+      timeout: const Duration(minutes: 5),
     );
     if (body is Map) {
       return Map<String, Object?>.from(body);
@@ -126,7 +180,47 @@ class AlsClient {
     throw const AlsException('Unexpected approval response.');
   }
 
-  Future<Object?> _request(String method, String path, {String? body}) async {
+  Future<List<RecipeSummary>> recipes() async {
+    final body = await _request('GET', '/v1/recipes');
+    if (body is List) {
+      return body
+          .whereType<Map>()
+          .map((entry) => RecipeSummary.fromJson(Map<String, Object?>.from(entry)))
+          .toList(growable: false);
+    }
+    throw const AlsException('Unexpected recipes response.');
+  }
+
+  Future<Map<String, Object?>> lockRecipe(String path) async {
+    final body = await _request(
+      'POST',
+      '/v1/recipes/lock',
+      body: jsonEncode({'path': path}),
+    );
+    if (body is Map) {
+      return Map<String, Object?>.from(body);
+    }
+    throw const AlsException('Unexpected lock response.');
+  }
+
+  Future<Map<String, Object?>> applyRecipe(String path) async {
+    final body = await _request(
+      'POST',
+      '/v1/recipes/apply',
+      body: jsonEncode({'path': path}),
+    );
+    if (body is Map) {
+      return Map<String, Object?>.from(body);
+    }
+    throw const AlsException('Unexpected recipe response.');
+  }
+
+  Future<Object?> _request(
+    String method,
+    String path, {
+    String? body,
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
     final target = await endpoint();
     final client = HttpClient()
       ..connectionTimeout = const Duration(seconds: 3);
@@ -141,8 +235,7 @@ class AlsClient {
         request.headers.contentType = ContentType.json;
         request.write(body);
       }
-      final response =
-          await request.close().timeout(const Duration(seconds: 10));
+      final response = await request.close().timeout(timeout);
       final payload = await response.transform(utf8.decoder).join();
       if (response.statusCode != HttpStatus.ok) {
         throw AlsException('The Agent Local Service returned ${response.statusCode}.');

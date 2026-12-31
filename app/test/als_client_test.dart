@@ -46,6 +46,41 @@ void main() {
       } else if (path.startsWith('/v1/approvals/') &&
           request.method == 'POST') {
         request.response.write(jsonEncode({'status': 'executed'}));
+      } else if (path == '/v1/recipes' && request.method == 'GET') {
+        request.response.write(
+          jsonEncode([
+            {
+              'name': 'dev-tools',
+              'path': '/root/recipes/dev-tools.yaml',
+              'description': 'Toolbox for AnKooOS',
+              'packages': ['git', 'ripgrep'],
+              'setup': 1,
+              'files': 0,
+              'locked': false,
+              'valid': true,
+            },
+            {
+              'name': 'broken',
+              'path': '/root/recipes/broken.yaml',
+              'packages': <String>[],
+              'setup': 0,
+              'files': 0,
+              'locked': false,
+              'valid': false,
+              'error': 'recipe is invalid: name must use 1-40 characters',
+            },
+          ]),
+        );
+      } else if (path == '/v1/recipes/apply' && request.method == 'POST') {
+        request.response.write(
+          jsonEncode({
+            'requiresApproval': true,
+            'approvalId': 'recipe-1',
+            'reason': 'recipe application installs packages and runs setup commands',
+          }),
+        );
+      } else if (path == '/v1/recipes/lock' && request.method == 'POST') {
+        request.response.write(jsonEncode({'schema': 1, 'recipe': 'dev-tools'}));
       } else {
         request.response.statusCode = HttpStatus.notFound;
       }
@@ -86,6 +121,26 @@ void main() {
 
     final decision = await client.decide('abc', approve: true);
     expect(decision['status'], 'executed');
+  });
+
+  test('lists recipes and queues an apply', () async {
+    final client = AlsClient(home);
+
+    final recipes = await client.recipes();
+    expect(recipes, hasLength(2));
+    expect(recipes.first.name, 'dev-tools');
+    expect(recipes.first.packages, ['git', 'ripgrep']);
+    expect(recipes.first.valid, isTrue);
+    expect(recipes.first.locked, isFalse);
+    expect(recipes.last.valid, isFalse);
+    expect(recipes.last.error, isNotNull);
+
+    final queued = await client.applyRecipe(recipes.first.path);
+    expect(queued['requiresApproval'], isTrue);
+    expect(queued['approvalId'], 'recipe-1');
+
+    final lock = await client.lockRecipe(recipes.first.path);
+    expect(lock['recipe'], 'dev-tools');
   });
 
   test('reports a missing endpoint', () async {

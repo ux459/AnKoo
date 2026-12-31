@@ -271,7 +271,7 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "com.ux459.ankoo/runtime"
         private const val PROGRESS_CHANNEL = "com.ux459.ankoo/runtime_progress"
         private const val SESSION_CHANNEL = "com.ux459.ankoo/session"
-        private const val ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v5"
+        private const val ROOTFS_VERSION = "ankoo-debian-trixie-arm64-v6"
         private const val ROOTFS_ASSET = "runtime/rootfs-arm64.tar"
         private const val ROOTFS_CHECKSUM_ASSET = "runtime/rootfs-arm64.sha256"
 

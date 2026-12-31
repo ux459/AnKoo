@@ -26,10 +26,11 @@ AnKoo 预计会长期处于允许破坏性变更的 RC 阶段：
 number 2（`0.1.0+2`）；解压、签名、图标与法律界面修复版使用 build number 3
 （`0.1.0+3`）；阶段式引导与 AnKooOS 镜像身份使用 build number 4（`0.1.1+4`）；
 Agent Local Service 使用 build number 5（`0.1.2+5`）；审批与会话守护使用
-build number 6（`0.1.3+6`）。因此首个 RC 至少应使用 build number 7，例如
-`0.1.4-rc.1+7`。如果同一候选版需要再次构建，则使用 `0.1.4-rc.2+8`。
+build number 6（`0.1.3+6`）；环境配方 v0 使用 build number 7（`0.1.4+7`）。
+因此首个 RC 至少应使用 build number 8，例如 `0.1.5-rc.1+8`。如果同一候选版
+需要再次构建，则使用 `0.1.5-rc.2+9`。
 
-`0.1.3+6` 是当前技术预览版更新，不是 RC。不要为了日常 CI Debug APK 而改版本号；
+`0.1.4+7` 是当前技术预览版更新，不是 RC。不要为了日常 CI Debug APK 而改版本号；
 在准备下一个候选版或正式发行版时再更新。预览版使用
 `app/native/android/signing/` 中受版本控制的密钥签名，因此新预览可以覆盖安装旧
 预览；每次构建后 CI 都会校验证书指纹。

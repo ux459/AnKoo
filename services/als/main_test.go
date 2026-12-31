@@ -251,7 +251,7 @@ func TestApprovalRequestCanBeDenied(t *testing.T) {
 
 func TestApprovalCanExecuteACommand(t *testing.T) {
 	service, server := newTestServerWithState(t)
-	request := service.addApproval("echo approved-ankoo", t.TempDir(), "test approval")
+	request := service.addApproval("echo approved-ankoo", t.TempDir(), "test approval", "exec", "")
 
 	response, payload := doRequest(
 		t,
@@ -284,7 +284,7 @@ func TestApprovalCanExecuteACommand(t *testing.T) {
 
 func TestApprovalValidation(t *testing.T) {
 	service, server := newTestServerWithState(t)
-	request := service.addApproval("echo once", t.TempDir(), "test approval")
+	request := service.addApproval("echo once", t.TempDir(), "test approval", "exec", "")
 
 	first, _ := doRequest(
 		t,

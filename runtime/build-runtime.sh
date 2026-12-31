@@ -8,7 +8,7 @@ ROOTFS="$WORK/rootfs"
 DEBS="$WORK/termux-debs"
 TERMUX_REPO="https://packages.termux.dev/apt/termux-main"
 SUITE="trixie"
-ROOTFS_VERSION="ankoo-debian-trixie-arm64-v5"
+ROOTFS_VERSION="ankoo-debian-trixie-arm64-v6"
 PROOT_VERSION="5.1.107.106"
 TALLOC_VERSION="2.6.0"
 SHMEM_VERSION="0.7"
@@ -176,7 +176,10 @@ sudo chmod 0755 "$ROOTFS/usr/local/bin/ankoo"
 sudo install -m 0755 "$WORK/alsd" "$ROOTFS/usr/local/bin/alsd"
 sudo tee "$ROOTFS/usr/local/bin/alsc" >/dev/null <<'EOF'
 #!/bin/sh
-# AnKooOS ALS client: alsc [status|audit]
+# AnKooOS ALS client:
+#   alsc [status|approvals|audit|recipes]
+#   alsc recipe-lock  /root/recipes/NAME.yaml
+#   alsc recipe-apply /root/recipes/NAME.yaml
 state="${ALS_STATE_DIR:-/root/.als}"
 endpoint="$state/endpoint.json"
 if [ ! -r "$endpoint" ]; then
@@ -189,9 +192,40 @@ if [ -z "$port" ] || [ -z "$token" ]; then
   echo "cannot read the alsd endpoint" >&2
   exit 1
 fi
-exec curl -sS -H "Authorization: Bearer $token" "http://127.0.0.1:$port/v1/${1:-status}"
+base="http://127.0.0.1:$port/v1"
+auth="Authorization: Bearer $token"
+action="${1:-status}"
+case "$action" in
+  recipe-lock|recipe-apply)
+    file="${2-}"
+    case "$file" in
+      ""|*[!A-Za-z0-9._/-]*)
+        echo "usage: alsc $action /root/recipes/NAME.yaml" >&2
+        exit 2
+        ;;
+    esac
+    exec curl -sS -X POST -H "$auth" -H "Content-Type: application/json" \
+      -d "{\"path\":\"$file\"}" "$base/recipes/${action#recipe-}"
+    ;;
+esac
+exec curl -sS -H "$auth" "$base/$action"
 EOF
 sudo chmod 0755 "$ROOTFS/usr/local/bin/alsc"
+sudo mkdir -p "$ROOTFS/root/recipes"
+sudo tee "$ROOTFS/root/recipes/dev-tools.yaml" >/dev/null <<'EOF'
+# AnKoo recipe v0: copy this file, edit it, then apply it from Recipes.
+name: dev-tools
+version: 1
+description: Small command line toolbox for AnKooOS
+packages:
+  - git
+  - curl
+  - jq
+  - ripgrep
+setup:
+  - git config --global init.defaultBranch main
+start: bash
+EOF
 if [ -f "$ROOTFS/etc/apt/sources.list" ]; then
   sudo sed -i '1i # AnKooOS package sources (Debian trixie)' "$ROOTFS/etc/apt/sources.list"
 fi

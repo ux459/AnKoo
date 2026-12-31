@@ -7,6 +7,7 @@ export 'src/command_runner.dart';
 export 'src/legal_screen.dart';
 export 'src/onboarding_screen.dart';
 export 'src/onboarding_store.dart';
+export 'src/recipes_screen.dart';
 export 'src/session_service.dart';
 export 'src/startup_screen.dart';
 export 'src/terminal_screen.dart';

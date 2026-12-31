@@ -7,6 +7,7 @@
   <p><a href="https://github.com/ux459/AnKoo/releases">下载技术预览版 · Download the technical preview</a></p>
   <p>
     <a href="#关于-ankoo">项目简介</a> ·
+    <a href="#build-7-新增了什么">Build 7</a> ·
     <a href="#build-6-新增了什么">Build 6</a> ·
     <a href="#build-5-新增了什么">Build 5</a> ·
     <a href="#build-4-新增了什么">Build 4</a> ·
@@ -41,6 +42,27 @@ APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用
 > **项目状态：**仍处于早期开发阶段。运行时流程、终端、启动图标、签名与应用内
 > 法律界面已搭建并通过 CI 检查，仍需在 Android 设备上验证实际运行情况。PRoot
 > 提供用户态运行环境，**不构成安全隔离边界**。
+
+<div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
+
+<a id="build-7-新增了什么"></a>
+
+## Build 7 新增了什么
+
+技术预览 Build 7（`0.1.4+7`）让“环境可被描述、审阅与复现”成为可能：
+
+- **环境配方 v0。** `/root/recipes` 下的 YAML 描述软件包、文件与初始化命令；
+  解析器只接受这套结构，其他内容会带着行号报错。
+- **锁文件。** `dev-tools.lock` 记录配方摘要、镜像与架构、已安装软件包版本，
+  以及每个复制文件的 SHA-256，环境变化可以直接看 Git diff。
+- **应用也要审批。** `POST /v1/recipes/apply` 与危险命令一样进入队列；批准后
+  安装软件包、复制文件、执行初始化并刷新锁文件，退出码写入审计。
+- **应用内配方页。** 终端菜单列出全部配方，展示校验状态、软件包、锁定状态，
+  并提供“应用”与“生成锁文件”。
+- **镜像 v6。** `ankoo-debian-trixie-arm64-v6` 内置 `alsd` 0.3.0、一份示例配方，
+  以及 `alsc recipe-lock` / `alsc recipe-apply`。
+
+协议、字段与限制见 [`docs/recipes.zh.md`](docs/recipes.zh.md)（[English](docs/recipes.md)）。
 
 <div align="center"><img src="docs/assets/section-divider.svg" alt="" width="100%"></div>
 
@@ -96,6 +118,8 @@ APK 内置 ARM64 文件系统；首次启动会校验完整性，解压到应用
 | `GET /v1/status` | 服务版本、AnKooOS 发行版、架构、运行时长、内存 |
 | `POST /v1/exec` | 执行一条命令，支持 `cwd` 与超时，返回退出码与输出 |
 | `GET /v1/audit` | 读取 `/root/.als/audit.jsonl` 的最近记录 |
+| `GET /v1/approvals` | 待审批请求，包含配方应用 |
+| `GET /v1/recipes` | `/root/recipes` 下的配方与校验、锁定状态 |
 
 `alsd` 绑定 `127.0.0.1:0`，把端口与 32 字节 Token 写入
 `/root/.als/endpoint.json`，每个请求都需要 `Authorization: Bearer <token>`。
@@ -281,7 +305,7 @@ AnKoo 组合应用以 **AGPL-3.0** 发布；独立实现的 Engine 与 UI 模块
 ## 版本与发行
 
 AnKoo 将长期处于允许破坏性变更的 RC 阶段，`MAJOR.MINOR` 暂定保持 `0.1`，
-每次产品迭代递增 `PATCH`。当前技术预览版为 Build 6（`0.1.3+6`），可在
+每次产品迭代递增 `PATCH`。当前技术预览版为 Build 7（`0.1.4+7`），可在
 [GitHub Releases 页面](https://github.com/ux459/AnKoo/releases)下载。
 版本号、Android build number、标题与发行说明约定见
 [`docs/release-versioning.zh.md`](docs/release-versioning.zh.md)

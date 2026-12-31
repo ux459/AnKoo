@@ -11,11 +11,12 @@ import 'als_status_screen.dart';
 import 'als_supervisor.dart';
 import 'approvals_screen.dart';
 import 'legal_screen.dart';
+import 'recipes_screen.dart';
 import 'session_service.dart';
 import 'strings.dart';
 import 'tips_screen.dart';
 
-enum _TerminalAction { approvals, status, tips, legal }
+enum _TerminalAction { approvals, recipes, status, tips, legal }
 
 class TerminalScreen extends StatefulWidget {
   const TerminalScreen({super.key, required this.runtime});
@@ -118,6 +119,10 @@ class _TerminalScreenState extends State<TerminalScreen> {
                   Navigator.of(context)
                       .push(ApprovalsScreen.route(_als));
                   break;
+                case _TerminalAction.recipes:
+                  Navigator.of(context)
+                      .push(RecipesScreen.route(_als));
+                  break;
                 case _TerminalAction.status:
                   Navigator.of(context)
                       .push(AlsStatusScreen.route(_als));
@@ -136,6 +141,14 @@ class _TerminalScreenState extends State<TerminalScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.verified_user_outlined),
                   title: Text(strings.approvals),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              PopupMenuItem<_TerminalAction>(
+                value: _TerminalAction.recipes,
+                child: ListTile(
+                  leading: const Icon(Icons.inventory_2_outlined),
+                  title: Text(strings.recipes),
                   contentPadding: EdgeInsets.zero,
                 ),
               ),

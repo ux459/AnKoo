@@ -79,6 +79,9 @@ curl -s -X POST \
 
 应用内的 **待审批** 页面会列出请求、命令与原因，并提供批准/拒绝。
 
+环境配方（`/root/recipes`）的应用请求也走同一队列；配方格式与锁文件见
+[`recipes.zh.md`](recipes.zh.md)。
+
 ## `GET /v1/audit?limit=20`
 
 按时间顺序返回最近审计记录（JSON）。每条包含 UTC 时间、动作、命令、决策
