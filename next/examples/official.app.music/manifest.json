@@ -19,5 +19,49 @@
     },
     { "slot": "shell.hall", "view": "music.hallCard", "order": 30 }
   ],
-  "capabilities": ["audio.play", "fs.read:music-library"]
+  "capabilities": ["audio.play", "fs.read:music-library"],
+  "views": {
+    "music.menuEntry": {
+      "id": "music.menuEntry",
+      "kind": "button",
+      "icon": "assets/music.svg",
+      "text": { "en": "Music", "zh": "音乐" },
+      "action": { "type": "navigate", "target": "music.main" }
+    },
+    "music.hallCard": {
+      "id": "music.hallCard",
+      "kind": "card",
+      "children": [
+        {
+          "kind": "text",
+          "text": { "en": "Music library", "zh": "音乐库" }
+        }
+      ]
+    },
+    "music.main": {
+      "id": "music.main",
+      "kind": "shell",
+      "children": [
+        {
+          "id": "music.back",
+          "kind": "button",
+          "text": { "en": "Back", "zh": "返回" },
+          "action": { "type": "back" }
+        },
+        {
+          "id": "music.heading",
+          "kind": "text",
+          "text": { "en": "Music", "zh": "音乐" }
+        },
+        {
+          "id": "music.empty",
+          "kind": "text",
+          "text": {
+            "en": "Your playlists appear here.",
+            "zh": "这里会显示你的播放列表。"
+          }
+        }
+      ]
+    }
+  }
 }

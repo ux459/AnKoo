@@ -13,17 +13,18 @@ import (
 // needs from others (Requires), what it adds to the interface (Contributes),
 // and which host capabilities it wants to call (Capabilities).
 type Manifest struct {
-	ID           string         `json:"id"`
-	Name         string         `json:"name,omitempty"`
-	Version      string         `json:"version"`
-	ABI          int            `json:"abi"`
-	Publisher    string         `json:"publisher,omitempty"`
-	License      string         `json:"license"`
-	Entry        string         `json:"entry,omitempty"`
-	Provides     Provides       `json:"provides,omitempty"`
-	Requires     []Requirement  `json:"requires,omitempty"`
-	Contributes  []Contribution `json:"contributes,omitempty"`
-	Capabilities []string       `json:"capabilities,omitempty"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name,omitempty"`
+	Version      string           `json:"version"`
+	ABI          int              `json:"abi"`
+	Publisher    string           `json:"publisher,omitempty"`
+	License      string           `json:"license"`
+	Entry        string           `json:"entry,omitempty"`
+	Provides     Provides         `json:"provides,omitempty"`
+	Requires     []Requirement    `json:"requires,omitempty"`
+	Contributes  []Contribution   `json:"contributes,omitempty"`
+	Capabilities []string         `json:"capabilities,omitempty"`
+	Views        map[string]*Node `json:"views,omitempty"`
 }
 
 // Provides lists the regions (slots) and services a module creates.
@@ -191,6 +192,27 @@ func (m *Manifest) Validate() []string {
 			continue
 		}
 		seenCapability[capabilityID] = true
+	}
+
+	viewIDs := make([]string, 0, len(m.Views))
+	for viewID := range m.Views {
+		viewIDs = append(viewIDs, viewID)
+	}
+	sort.Strings(viewIDs)
+	for _, viewID := range viewIDs {
+		if !viewPattern.MatchString(viewID) {
+			add("views: %q must be an identifier, for example music.menuEntry", viewID)
+			continue
+		}
+		issues = append(issues, ValidateNode(m.Views[viewID], "views."+viewID)...)
+	}
+	for index, contribution := range m.Contributes {
+		if contribution.View == "" {
+			continue
+		}
+		if _, ok := m.Views[contribution.View]; !ok {
+			add("contributes[%d]: view %q is not defined in views", index, contribution.View)
+		}
 	}
 
 	if m.Provides.Slots == nil && m.Contributes == nil && m.Requires == nil {

@@ -42,6 +42,7 @@ signature  4 + S    Ed25519 签名，上限 1 KiB；长度 0 表示未签名
 | `requires` | 否 | 装载前必须存在的槽或服务（`slot` / `service` 二选一） |
 | `contributes` | 否 | 向已存在区域投放的条目 |
 | `capabilities` | 否 | 需要宿主授权的系统能力 |
+| `views` | 否 | 视图 id → 视图树，协议见 [view-tree.md](view-tree.md)；`contributes` 引用的视图必须在这里定义 |
 
 `contributes` 条目字段：`slot`（必填）、`view`、`order`（同槽排序，越小越靠前）、`icon`、`label`（BCP-47 语言标签 → 文案）。
 
@@ -128,6 +129,9 @@ ankoo verify -pub publisher.pub music.ankoo
 
 # 计算装载计划（这就是内核决定"菜单里有哪些条目"的地方）
 ankoo plan official.shell.base.ankoo official.app.music.ankoo
+
+# 渲染第一帧，并按顺序回放点击
+ankoo frame official.shell.base.ankoo official.app.music.ankoo -locale zh -click base.hamburger,music.menuEntry
 ```
 
 `plan` 的实测输出：
@@ -156,7 +160,7 @@ shell: no module claims kernel.root, the built-in fallback shell renders
 
 ## 9. v0 尚未实现
 
-- WASM 装载器与宿主 ABI（`entry` 目前只是被校验存在，尚未执行）；
-- 视图树协议（`view` 目前是标识符，尚未定义渲染格式）；
+- WASM 装载器与宿主 ABI（`entry` 目前只是被校验存在，尚未执行；视图暂由清单声明，协议见 [view-tree.md](view-tree.md)）；
+- 差量渲染、虚拟列表、手势与动画描述；
 - 市场服务与密钥信任列表；
 - 内置模组清单（`bundled` 通道的打包与签名流水线）。

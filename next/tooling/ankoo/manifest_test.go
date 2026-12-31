@@ -19,6 +19,9 @@ func validManifest() *Manifest {
 		Contributes: []Contribution{
 			{Slot: "kernel.root", View: "base.shell"},
 		},
+		Views: map[string]*Node{
+			"base.shell": {ID: "base.shell", Kind: "shell"},
+		},
 	}
 }
 
@@ -85,5 +88,43 @@ func TestValidateRejectsEmptyModule(t *testing.T) {
 	issues := strings.Join(manifest.Validate(), "\n")
 	if !strings.Contains(issues, "module does nothing") {
 		t.Fatalf("expected an empty module to be rejected, got:\n%s", issues)
+	}
+}
+
+func TestValidateRejectsContributionWithoutView(t *testing.T) {
+	manifest := validManifest()
+	manifest.Contributes = []Contribution{
+		{Slot: "kernel.root", View: "base.missing"},
+	}
+
+	issues := strings.Join(manifest.Validate(), "\n")
+	if !strings.Contains(issues, `view "base.missing" is not defined`) {
+		t.Fatalf("expected a dangling view reference to be rejected, got:\n%s", issues)
+	}
+}
+
+func TestValidateRejectsBrokenViewTree(t *testing.T) {
+	manifest := validManifest()
+	manifest.Views["base.shell"] = &Node{
+		ID:   "base.shell",
+		Kind: "shell",
+		Children: []*Node{
+			{Kind: "slot", Slot: "not-dotted"},
+			{Kind: "widget"},
+			{Kind: "button", Action: &Action{Type: "navigate", Target: "has space"}},
+			{Kind: "text", Text: map[string]string{"zh_CN": "x"}},
+		},
+	}
+
+	issues := strings.Join(manifest.Validate(), "\n")
+	for _, want := range []string{
+		"needs a dotted slot name",
+		`unknown kind "widget"`,
+		"navigate needs a view target",
+		`text language "zh_CN"`,
+	} {
+		if !strings.Contains(issues, want) {
+			t.Errorf("expected an issue mentioning %q, got:\n%s", want, issues)
+		}
 	}
 }

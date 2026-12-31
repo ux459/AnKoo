@@ -19,7 +19,6 @@
     { "slot": "kernel.overlay", "view": "team.panel", "order": 5 },
     {
       "slot": "kernel.boot",
-      "view": "team.bootHook",
       "order": 50,
       "label": { "en": "Resume agent sessions", "zh": "恢复智能体会话" }
     },
@@ -36,5 +35,52 @@
     "audit.append",
     "agent.spawn:3",
     "fs.read:workspace"
-  ]
+  ],
+  "views": {
+    "team.menuEntry": {
+      "id": "team.menuEntry",
+      "kind": "button",
+      "text": { "en": "Agent Team", "zh": "智能体团队" },
+      "action": { "type": "navigate", "target": "team.main" }
+    },
+    "team.panel": {
+      "id": "team.panel",
+      "kind": "card",
+      "children": [
+        {
+          "kind": "text",
+          "text": { "en": "Agent Team", "zh": "智能体团队" }
+        },
+        {
+          "id": "team.run",
+          "kind": "button",
+          "text": { "en": "Run tests", "zh": "运行测试" },
+          "action": { "type": "approval", "target": "proc.spawn: npm test" }
+        }
+      ]
+    },
+    "team.main": {
+      "id": "team.main",
+      "kind": "shell",
+      "children": [
+        {
+          "id": "team.back",
+          "kind": "button",
+          "text": { "en": "Back", "zh": "返回" },
+          "action": { "type": "back" }
+        },
+        {
+          "kind": "text",
+          "text": { "en": "Reviewer", "zh": "审阅者" }
+        },
+        {
+          "kind": "text",
+          "text": {
+            "en": "Read-only session, waiting for a task.",
+            "zh": "只读会话，等待任务。"
+          }
+        }
+      ]
+    }
+  }
 }

@@ -22,5 +22,66 @@
     },
     { "slot": "shell.hall", "view": "ide.hallCard", "order": 10 }
   ],
-  "capabilities": ["fs.read", "fs.write:workspace", "proc.spawn", "net.http"]
+  "capabilities": ["fs.read", "fs.write:workspace", "proc.spawn", "net.http"],
+  "views": {
+    "ide.menuEntry": {
+      "id": "ide.menuEntry",
+      "kind": "button",
+      "text": { "en": "Code", "zh": "代码" },
+      "action": { "type": "navigate", "target": "ide.main" }
+    },
+    "ide.hallCard": {
+      "id": "ide.hallCard",
+      "kind": "card",
+      "children": [
+        { "kind": "text", "text": { "en": "Open project", "zh": "打开项目" } }
+      ]
+    },
+    "ide.main": {
+      "id": "ide.main",
+      "kind": "shell",
+      "children": [
+        {
+          "id": "ide.back",
+          "kind": "button",
+          "text": { "en": "Back", "zh": "返回" },
+          "action": { "type": "back" }
+        },
+        {
+          "id": "ide.root",
+          "kind": "row",
+          "children": [
+            {
+              "id": "ide.files",
+              "kind": "column",
+              "children": [
+                {
+                  "kind": "slot",
+                  "slot": "ide.sidebar"
+                },
+                {
+                  "kind": "text",
+                  "text": { "en": "No folder open", "zh": "未打开文件夹" }
+                }
+              ]
+            },
+            {
+              "id": "ide.editor",
+              "kind": "stack",
+              "children": [
+                {
+                  "kind": "slot",
+                  "slot": "ide.panel"
+                },
+                {
+                  "kind": "text",
+                  "text": { "en": "Editor", "zh": "编辑器" }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
 }

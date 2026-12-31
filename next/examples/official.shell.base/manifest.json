@@ -14,9 +14,54 @@
     { "slot": "kernel.root", "view": "base.shell" },
     {
       "slot": "kernel.locale",
-      "view": "base.locale",
       "label": { "en": "English", "zh": "简体中文" }
     }
   ],
-  "capabilities": ["ui.render", "storage.read:shell-state"]
+  "capabilities": ["ui.render", "storage.read:shell-state"],
+  "views": {
+    "base.shell": {
+      "id": "base.shell",
+      "kind": "shell",
+      "children": [
+        {
+          "id": "base.topbar",
+          "kind": "row",
+          "children": [
+            {
+              "id": "base.hamburger",
+              "kind": "button",
+              "icon": "menu",
+              "text": { "en": "Menu", "zh": "菜单" },
+              "action": { "type": "toggle", "target": "base.menu" }
+            },
+            {
+              "id": "base.title",
+              "kind": "text",
+              "text": { "en": "AnKoo", "zh": "AnKoo" }
+            }
+          ]
+        },
+        {
+          "id": "base.menu",
+          "kind": "column",
+          "collapsed": true,
+          "children": [
+            { "kind": "slot", "slot": "shell.menu.items" }
+          ]
+        },
+        {
+          "id": "base.hall",
+          "kind": "stack",
+          "children": [
+            {
+              "id": "base.hall.title",
+              "kind": "text",
+              "text": { "en": "Hall", "zh": "大厅" }
+            },
+            { "kind": "slot", "slot": "shell.hall" }
+          ]
+        }
+      ]
+    }
+  }
 }

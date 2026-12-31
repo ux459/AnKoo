@@ -34,6 +34,8 @@ func main() {
 		err = runVerify(os.Args[2:])
 	case "plan":
 		err = runPlan(os.Args[2:])
+	case "frame":
+		err = runFrame(os.Args[2:])
 	case "validate":
 		err = runValidate(os.Args[2:])
 	case "keygen":
@@ -57,6 +59,7 @@ func usage() {
   ankoo inspect   <file.ankoo>
   ankoo verify    -pub public.pem <file.ankoo>
   ankoo plan      <file.ankoo>...
+  ankoo frame     <file.ankoo>... [-locale zh] [-click id1,id2]
   ankoo validate  -dir <module-dir> | <manifest.json>
   ankoo keygen    -out <prefix>
 
@@ -213,6 +216,51 @@ func runPlan(args []string) error {
 	return err
 }
 
+// runFrame mounts modules, renders the first frame, then replays a click
+// sequence. It is the headless stand-in for the shipped client: whatever this
+// prints is what the host must draw.
+func runFrame(args []string) error {
+	flagArgs, files := splitFlags(args)
+	flags := flag.NewFlagSet("frame", flag.ExitOnError)
+	locale := flags.String("locale", "zh", "interface language")
+	clicks := flags.String("click", "", "comma separated node ids to activate in order")
+	flags.Parse(flagArgs)
+	if len(files) == 0 {
+		return fmt.Errorf("frame needs at least one .ankoo file")
+	}
+
+	var modules []Module
+	for _, path := range files {
+		pkg, err := loadPackage(path)
+		if err != nil {
+			return err
+		}
+		modules = append(modules, Module{Manifest: pkg.Manifest, Source: path, Signed: pkg.Signed()})
+	}
+
+	kernel, err := NewKernel(modules, *locale)
+	if err != nil {
+		return err
+	}
+
+	fmt.Print(RenderFrame(kernel.Frame(), *locale))
+	for _, id := range strings.Split(*clicks, ",") {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		message, err := kernel.Click(id)
+		if err != nil {
+			return fmt.Errorf("click %s: %w", id, err)
+		}
+		fmt.Printf("\n> click %s: %s\n\n", id, message)
+		fmt.Print(RenderFrame(kernel.Frame(), *locale))
+	}
+	fmt.Println()
+	fmt.Print(kernel.Status())
+	return nil
+}
+
 func runValidate(args []string) error {
 	flags := flag.NewFlagSet("validate", flag.ExitOnError)
 	dir := flags.String("dir", "", "module directory holding manifest.json")
@@ -328,6 +376,27 @@ func readModuleDir(dir string) (*Manifest, map[string][]byte, error) {
 		return nil, nil, err
 	}
 	return manifest, payload, nil
+}
+
+// splitFlags separates -flag value pairs from positional arguments, so that
+// `ankoo frame a.ankoo -locale zh` works as naturally as the other order.
+func splitFlags(args []string) (flagArgs, positional []string) {
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			positional = append(positional, arg)
+			continue
+		}
+		flagArgs = append(flagArgs, arg)
+		if strings.Contains(arg, "=") || arg == "-h" || arg == "--help" {
+			continue
+		}
+		if index+1 < len(args) {
+			index++
+			flagArgs = append(flagArgs, args[index])
+		}
+	}
+	return flagArgs, positional
 }
 
 func signedLabel(signed bool) string {

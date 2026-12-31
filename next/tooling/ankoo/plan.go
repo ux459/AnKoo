@@ -18,6 +18,7 @@ type Module struct {
 type ResolvedContribution struct {
 	Owner string
 	Contribution
+	Reason string
 }
 
 // MissingRequirement records a slot or service nobody provides yet.
@@ -99,6 +100,40 @@ func Resolve(modules []Module) (*Resolution, error) {
 		}
 	}
 
+	// A module whose requirements cannot be met never mounts. Removing its
+	// providers may unlock the same verdict for others, so iterate to a fixed
+	// point instead of guessing once.
+	blocked := map[string]bool{}
+	for {
+		changed := false
+		for _, module := range sorted {
+			if blocked[module.Manifest.ID] {
+				continue
+			}
+			for _, requirement := range module.Manifest.Requires {
+				name := requirement.Slot
+				if name == "" {
+					name = requirement.Service
+				}
+				if _, ok := resolution.Providers[name]; !ok {
+					blocked[module.Manifest.ID] = true
+					changed = true
+					break
+				}
+			}
+		}
+		if !changed {
+			break
+		}
+		for id := range blocked {
+			for name, owner := range resolution.Providers {
+				if owner == id {
+					delete(resolution.Providers, name)
+				}
+			}
+		}
+	}
+
 	for _, module := range sorted {
 		for _, requirement := range module.Manifest.Requires {
 			name := requirement.Slot
@@ -110,13 +145,23 @@ func Resolve(modules []Module) (*Resolution, error) {
 					MissingRequirement{Module: module.Manifest.ID, Requirement: requirement})
 			}
 		}
+	}
+
+	for _, module := range sorted {
 		for _, contribution := range module.Manifest.Contributes {
+			if _, blocked := blocked[module.Manifest.ID]; blocked {
+				resolution.Pending = append(resolution.Pending,
+					ResolvedContribution{Owner: module.Manifest.ID, Contribution: contribution,
+						Reason: "requirement is not satisfied yet"})
+				continue
+			}
 			if _, ok := resolution.Providers[contribution.Slot]; ok {
 				resolution.Slots[contribution.Slot] = append(resolution.Slots[contribution.Slot],
 					ResolvedContribution{Owner: module.Manifest.ID, Contribution: contribution})
 			} else {
 				resolution.Pending = append(resolution.Pending,
-					ResolvedContribution{Owner: module.Manifest.ID, Contribution: contribution})
+					ResolvedContribution{Owner: module.Manifest.ID, Contribution: contribution,
+						Reason: "no module provides this slot yet"})
 			}
 		}
 	}
@@ -140,7 +185,7 @@ func Resolve(modules []Module) (*Resolution, error) {
 		return resolution.Pending[i].Owner < resolution.Pending[j].Owner
 	})
 
-	order, err := loadOrder(sorted, resolution)
+	order, err := loadOrder(sorted, blocked, resolution)
 	if err != nil {
 		resolution.Conflicts = append(resolution.Conflicts, err.Error())
 	}
@@ -156,14 +201,21 @@ func Resolve(modules []Module) (*Resolution, error) {
 }
 
 // loadOrder sorts modules so every provider mounts before its consumers.
-func loadOrder(modules []Module, resolution *Resolution) ([]string, error) {
+// Modules that never mount are left out entirely.
+func loadOrder(modules []Module, blocked map[string]bool, resolution *Resolution) ([]string, error) {
 	dependencies := map[string]map[string]bool{}
 	ids := map[string]bool{}
 	for _, module := range modules {
+		if blocked[module.Manifest.ID] {
+			continue
+		}
 		ids[module.Manifest.ID] = true
 		dependencies[module.Manifest.ID] = map[string]bool{}
 	}
 	for _, module := range modules {
+		if blocked[module.Manifest.ID] {
+			continue
+		}
 		for _, requirement := range module.Manifest.Requires {
 			name := requirement.Slot
 			if name == "" {
@@ -179,7 +231,7 @@ func loadOrder(modules []Module, resolution *Resolution) ([]string, error) {
 
 	var order []string
 	done := map[string]bool{}
-	for len(order) < len(modules) {
+	for len(order) < len(ids) {
 		var ready []string
 		for id := range ids {
 			if done[id] {
@@ -247,7 +299,7 @@ func (r *Resolution) Render() string {
 	if len(r.Pending) > 0 {
 		out.WriteString("\npending (waiting for a provider):\n")
 		for _, entry := range r.Pending {
-			out.WriteString(fmt.Sprintf("  - %s wants to fill %q (no module provides it yet)\n", entry.Owner, entry.Slot))
+			out.WriteString(fmt.Sprintf("  - %s wants to fill %q (%s)\n", entry.Owner, entry.Slot, entry.Reason))
 		}
 	}
 	if len(r.Missing) > 0 {
