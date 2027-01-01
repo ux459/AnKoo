@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -14,25 +15,39 @@ type ApprovalRequest struct {
 	State       string
 }
 
+// frameState is one entry of the navigation stack: who owns the screen and
+// which view to ask for. It is a reference, not a snapshot, so a module that
+// renders from code is asked again on every frame.
+//
+// literal holds a view a module returned from an action; it stays on screen
+// until the user navigates away.
+type frameState struct {
+	owner   string
+	view    string
+	literal *Node
+}
+
 // Kernel is the reference implementation of the platform contract: it mounts
-// modules, expands slots, renders frames and routes clicks. It runs no module
-// code in v0 - declarative views only - but the semantics it enforces are the
-// ones the shipped client must match.
+// modules, expands slots, renders frames and routes clicks.
+//
+// Modules may answer with declarative views, with code, or with both. The
+// kernel does not care which: it asks for a view id and draws whatever comes
+// back, so the same frame rules apply to a JSON file and to a WebAssembly
+// module.
 type Kernel struct {
 	resolution  *Resolution
 	modules     map[string]*Module
+	runtimes    map[string]*ModuleRuntime
 	locale      string
-	screen      *Node
-	owner       string
+	screen      frameState
 	stack       []frameState
 	collapsed   map[string]bool
 	approvals   []ApprovalRequest
 	invocations []string
-}
-
-type frameState struct {
-	node  *Node
-	owner string
+	// rejected holds the last view a module's code failed to produce, keyed by
+	// owner. Rendering falls back silently, but the platform still gets to
+	// report it: a module that draws garbage must not be invisible.
+	rejected map[string]string
 }
 
 // NewKernel mounts a set of modules and renders the first frame.
@@ -51,32 +66,91 @@ func NewKernel(modules []Module, locale string) (*Kernel, error) {
 	kernel := &Kernel{
 		resolution: resolution,
 		modules:    map[string]*Module{},
+		runtimes:   map[string]*ModuleRuntime{},
 		locale:     locale,
 		collapsed:  map[string]bool{},
+		rejected:   map[string]string{},
 	}
 	for index := range modules {
 		module := modules[index]
 		kernel.modules[module.Manifest.ID] = &module
 	}
 
-	root := resolution.Slots["kernel.root"]
-	for _, entry := range root {
-		module := kernel.modules[entry.Owner]
-		if module == nil {
+	for _, entry := range resolution.Slots["kernel.root"] {
+		if _, ok := kernel.modules[entry.Owner]; !ok {
 			continue
 		}
-		if view, ok := module.Manifest.Views[entry.View]; ok {
-			kernel.screen = cloneNode(view)
-			kernel.owner = entry.Owner
-			break
+		kernel.screen = frameState{owner: entry.Owner, view: entry.View}
+		break
+	}
+	if kernel.screen.owner == "" {
+		kernel.screen = frameState{owner: "kernel"}
+	}
+	return kernel, nil
+}
+
+// AdoptUIState carries the session over from the kernel being replaced.
+//
+// Installing a module must not throw the user back to the hall, and a menu the
+// user opened must stay open. Interface state belongs to the session, not to
+// the module set, so it survives a remount.
+func (k *Kernel) AdoptUIState(previous *Kernel) {
+	if previous == nil {
+		return
+	}
+	for id, collapsed := range previous.collapsed {
+		if _, seen := k.collapsed[id]; !seen {
+			k.collapsed[id] = collapsed
 		}
 	}
-	if kernel.screen == nil {
-		kernel.screen = fallbackShell()
-		kernel.owner = "kernel"
+	// Staying on a screen means staying with a module that is still mounted.
+	// Anything else - the fallback shell, or a module that just went away -
+	// falls back to the root the new plan chose.
+	if previous.screen.owner != "kernel" && k.modules[previous.screen.owner] != nil {
+		k.screen = previous.screen
+		k.stack = previous.stack
 	}
-	kernel.initCollapsed(kernel.screen)
-	return kernel, nil
+}
+
+// LoadRuntimes instantiates the code of every module that asked for one.
+//
+// A module whose code fails to load never takes the platform down: its
+// declarative views keep the interface working, and the failure is reported to
+// the caller so it can be written to the audit log.
+func (k *Kernel) LoadRuntimes(host Host) map[string]error {
+	if host == nil {
+		host = NewLocalHost()
+	}
+	k.CloseRuntimes()
+	k.runtimes = map[string]*ModuleRuntime{}
+
+	failures := map[string]error{}
+	ids := make([]string, 0, len(k.modules))
+	for id := range k.modules {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		module := k.modules[id]
+		if module.Manifest.Runtime != "wasm" {
+			continue
+		}
+		runtime, err := NewModuleRuntime(context.Background(), id, module.Manifest.Capabilities, module.Code, host)
+		if err != nil {
+			failures[id] = err
+			continue
+		}
+		k.runtimes[id] = runtime
+	}
+	return failures
+}
+
+// CloseRuntimes releases every instantiated module.
+func (k *Kernel) CloseRuntimes() {
+	for id, runtime := range k.runtimes {
+		runtime.Close()
+		delete(k.runtimes, id)
+	}
 }
 
 // fallbackShell is the only interface the kernel ships itself: enough to open
@@ -116,21 +190,9 @@ func fallbackShell() *Node {
 	}
 }
 
-func (k *Kernel) initCollapsed(node *Node) {
-	if node == nil {
-		return
-	}
-	if node.ID != "" && node.Collapsed {
-		k.collapsed[node.ID] = true
-	}
-	for _, child := range node.Children {
-		k.initCollapsed(child)
-	}
-}
-
 // Frame resolves the current screen into the tree a renderer can draw.
 func (k *Kernel) Frame() *Node {
-	screen := k.resolve(cloneNode(k.screen), k.owner)
+	screen := k.resolve(k.screenNode(), k.screen.owner)
 	overlay := k.overlayNode()
 	if overlay == nil {
 		return screen
@@ -140,6 +202,59 @@ func (k *Kernel) Frame() *Node {
 		Kind:     "shell",
 		Children: []*Node{screen, overlay},
 	}
+}
+
+// screenNode asks the current owner for its view on every frame. Nothing is
+// cached, which is what lets a code module change what it shows between taps.
+func (k *Kernel) screenNode() *Node {
+	if k.screen.literal != nil {
+		return cloneNode(k.screen.literal)
+	}
+	if k.screen.owner == "kernel" {
+		return fallbackShell()
+	}
+	node, ok := k.viewFor(k.screen.owner, k.screen.view)
+	if !ok {
+		return fallbackShell()
+	}
+	return node
+}
+
+// viewFor prefers module code and falls back to the declarative views in the
+// manifest. The fallback is not a failure path: a module may declare a view as
+// dynamic and still answer "nothing" for some states.
+func (k *Kernel) viewFor(owner, viewID string) (*Node, bool) {
+	if runtime, ok := k.runtimes[owner]; ok && k.isDynamic(owner, viewID) {
+		node, err := runtime.View(viewID)
+		if err == nil && node != nil {
+			return node, true
+		}
+		if err != nil {
+			k.rejected[owner] = err.Error()
+		}
+	}
+	module, ok := k.modules[owner]
+	if !ok {
+		return nil, false
+	}
+	view, ok := module.Manifest.Views[viewID]
+	if !ok {
+		return nil, false
+	}
+	return cloneNode(view), true
+}
+
+func (k *Kernel) isDynamic(owner, viewID string) bool {
+	module, ok := k.modules[owner]
+	if !ok {
+		return false
+	}
+	for _, dynamic := range module.Manifest.Dynamic {
+		if dynamic == viewID {
+			return true
+		}
+	}
+	return false
 }
 
 // resolve fills slots, stamps ownership and applies collapse state.
@@ -152,11 +267,10 @@ func (k *Kernel) resolve(node *Node, owner string) *Node {
 	if node.Kind == "slot" {
 		var children []*Node
 		for _, entry := range k.resolution.Slots[node.Slot] {
-			module := k.modules[entry.Owner]
-			if module == nil || entry.View == "" {
+			if entry.View == "" {
 				continue
 			}
-			view, ok := module.Manifest.Views[entry.View]
+			view, ok := k.viewFor(entry.Owner, entry.View)
 			if !ok {
 				children = append(children, &Node{
 					Kind: "text",
@@ -164,7 +278,7 @@ func (k *Kernel) resolve(node *Node, owner string) *Node {
 				})
 				continue
 			}
-			children = append(children, k.resolve(cloneNode(view), entry.Owner))
+			children = append(children, k.resolve(view, entry.Owner))
 		}
 		node.Children = children
 		return node
@@ -173,8 +287,13 @@ func (k *Kernel) resolve(node *Node, owner string) *Node {
 	for index, child := range node.Children {
 		node.Children[index] = k.resolve(child, owner)
 	}
-	if node.ID != "" && k.collapsed[node.ID] {
-		node.Children = nil
+	if node.ID != "" {
+		if _, seen := k.collapsed[node.ID]; !seen {
+			k.collapsed[node.ID] = node.Collapsed
+		}
+		if k.collapsed[node.ID] {
+			node.Children = nil
+		}
 	}
 	return node
 }
@@ -215,14 +334,12 @@ func (k *Kernel) Click(id string) (string, error) {
 		return fmt.Sprintf("%s %s", target, state), nil
 
 	case "navigate":
-		view, owner, ok := k.lookupView(node.owner, node.Action.Target)
+		owner, ok := k.lookupView(node.owner, node.Action.Target)
 		if !ok {
 			return "", fmt.Errorf("view %q is not provided by %q or any mounted module", node.Action.Target, node.owner)
 		}
-		k.stack = append(k.stack, frameState{node: k.screen, owner: k.owner})
-		k.screen = cloneNode(view)
-		k.owner = owner
-		k.initCollapsed(k.screen)
+		k.stack = append(k.stack, k.screen)
+		k.screen = frameState{owner: owner, view: node.Action.Target}
 		return fmt.Sprintf("opened %s from %s", node.Action.Target, owner), nil
 
 	case "back":
@@ -231,8 +348,7 @@ func (k *Kernel) Click(id string) (string, error) {
 		}
 		last := k.stack[len(k.stack)-1]
 		k.stack = k.stack[:len(k.stack)-1]
-		k.screen = last.node
-		k.owner = last.owner
+		k.screen = last
 		return "went back", nil
 
 	case "approval":
@@ -245,17 +361,29 @@ func (k *Kernel) Click(id string) (string, error) {
 
 	case "invoke":
 		k.invocations = append(k.invocations, node.Action.Target)
+		if runtime, ok := k.runtimes[node.owner]; ok && runtime.CanInvoke() {
+			view, err := runtime.Invoke(node.Action.Target)
+			if err != nil {
+				return "", err
+			}
+			if view != nil {
+				// The module updated its own screen; the navigation stack is
+				// untouched, so "back" still leaves the module.
+				k.screen = frameState{owner: node.owner, literal: view}
+				return fmt.Sprintf("invoked %s, %s returned a new view", node.Action.Target, node.owner), nil
+			}
+		}
 		return fmt.Sprintf("invoked %s", node.Action.Target), nil
 	}
 
 	return "", fmt.Errorf("action %q is not implemented", node.Action.Type)
 }
 
-func (k *Kernel) lookupView(owner, target string) (*Node, string, bool) {
-	if module, ok := k.modules[owner]; ok {
-		if view, ok := module.Manifest.Views[target]; ok {
-			return view, owner, true
-		}
+// lookupView answers who can show a view id. The owner gets the first chance,
+// so a module can open its own views before anyone else's.
+func (k *Kernel) lookupView(owner, target string) (string, bool) {
+	if k.providesView(owner, target) {
+		return owner, true
 	}
 	ids := make([]string, 0, len(k.modules))
 	for id := range k.modules {
@@ -263,11 +391,30 @@ func (k *Kernel) lookupView(owner, target string) (*Node, string, bool) {
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		if view, ok := k.modules[id].Manifest.Views[target]; ok {
-			return view, id, true
+		if k.providesView(id, target) {
+			return id, true
 		}
 	}
-	return nil, "", false
+	return "", false
+}
+
+func (k *Kernel) providesView(owner, target string) bool {
+	module, ok := k.modules[owner]
+	if !ok || module.Manifest == nil {
+		return false
+	}
+	if _, ok := module.Manifest.Views[target]; ok {
+		return true
+	}
+	return k.isDynamic(owner, target)
+}
+
+// TakeRejectedViews hands the view failures collected while rendering to the
+// platform layer and clears them, so each failure is reported once.
+func (k *Kernel) TakeRejectedViews() map[string]string {
+	rejected := k.rejected
+	k.rejected = map[string]string{}
+	return rejected
 }
 
 // Pending lists contributions still waiting for a provider.
@@ -290,7 +437,15 @@ func (k *Kernel) Invocations() []string { return k.invocations }
 // Status renders a one-screen summary used by the CLI and by tests.
 func (k *Kernel) Status() string {
 	var out strings.Builder
-	out.WriteString(fmt.Sprintf("locale: %s\nscreen: %s\n", k.locale, k.owner))
+	out.WriteString(fmt.Sprintf("locale: %s\nscreen: %s\n", k.locale, k.screen.owner))
+	if len(k.runtimes) > 0 {
+		ids := make([]string, 0, len(k.runtimes))
+		for id := range k.runtimes {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		out.WriteString("runtimes: " + strings.Join(ids, ", ") + "\n")
+	}
 	if len(k.approvals) > 0 {
 		out.WriteString("approvals:\n")
 		for _, request := range k.approvals {

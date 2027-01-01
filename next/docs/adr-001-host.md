@@ -59,4 +59,4 @@
 
 - 把参考内核的场景固化成 JSON fixture，供 TS 宿主做对拍；
 - 在具备 Rust 的机器上引入 Tauri v2，验证桌面与移动套壳；
-- 引入 WASM 运行时（`wazero` 或浏览器原生）执行 `entry`，把"声明式视图"升级为"模组自行计算视图"。
+- ~~引入 WASM 运行时执行 `entry`~~ 已落地：参考内核用 `wazero` 执行模组代码，宿主 ABI 见 [wasm-abi.md](wasm-abi.md)；浏览器侧用原生 WebAssembly 实现同一批导入。

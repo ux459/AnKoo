@@ -1,0 +1,31 @@
+{
+  "id": "notes.main",
+  "kind": "shell",
+  "children": [
+    {
+      "id": "notes.back",
+      "kind": "button",
+      "text": { "en": "Back", "zh": "返回" },
+      "action": { "type": "back" }
+    },
+    {
+      "id": "notes.heading",
+      "kind": "text",
+      "text": {
+        "en": "Notes - this screen comes from code.wasm",
+        "zh": "便签 —— 这个界面由 code.wasm 绘制"
+      }
+    },
+    {
+      "id": "notes.empty",
+      "kind": "text",
+      "text": { "en": "No notes yet.", "zh": "还没有便签。" }
+    },
+    {
+      "id": "notes.add",
+      "kind": "button",
+      "text": { "en": "New note", "zh": "新建便签" },
+      "action": { "type": "invoke", "target": "notes.add" }
+    }
+  ]
+}

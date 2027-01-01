@@ -1,0 +1,14 @@
+{
+  "id": "probe.panel",
+  "kind": "card",
+  "children": [
+    {
+      "id": "probe.title",
+      "kind": "text",
+      "text": {
+        "en": "Capability probe: audit.append and net.fetch were refused.",
+        "zh": "能力探针：audit.append 与 net.fetch 均被拒绝。"
+      }
+    }
+  ]
+}

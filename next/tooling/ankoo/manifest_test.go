@@ -128,3 +128,47 @@ func TestValidateRejectsBrokenViewTree(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateRejectsWasmRuntimeWithoutEntry(t *testing.T) {
+	manifest := validManifest()
+	manifest.Runtime = "wasm"
+	manifest.Entry = ""
+
+	issues := strings.Join(manifest.Validate(), "\n")
+	if !strings.Contains(issues, "runtime wasm needs an entry") {
+		t.Fatalf("expected a missing entry to be rejected, got:\n%s", issues)
+	}
+}
+
+func TestValidateRejectsUnknownRuntime(t *testing.T) {
+	manifest := validManifest()
+	manifest.Runtime = "jvm"
+
+	issues := strings.Join(manifest.Validate(), "\n")
+	if !strings.Contains(issues, `runtime "jvm" is unknown`) {
+		t.Fatalf("expected an unknown runtime to be rejected, got:\n%s", issues)
+	}
+}
+
+// A view drawn by code always keeps a declarative fallback, so a module whose
+// binary cannot load still has something to draw.
+func TestValidateRejectsDynamicViewWithoutFallback(t *testing.T) {
+	manifest := validManifest()
+	manifest.Runtime = "wasm"
+	manifest.Dynamic = []string{"base.unknown"}
+
+	issues := strings.Join(manifest.Validate(), "\n")
+	if !strings.Contains(issues, `"base.unknown" needs a declarative fallback`) {
+		t.Fatalf("expected a dynamic view without a fallback to be rejected, got:\n%s", issues)
+	}
+}
+
+func TestValidateRejectsDynamicViewsOnADeclarativeModule(t *testing.T) {
+	manifest := validManifest()
+	manifest.Dynamic = []string{"base.shell"}
+
+	issues := strings.Join(manifest.Validate(), "\n")
+	if !strings.Contains(issues, "dynamicViews needs runtime") {
+		t.Fatalf("expected dynamicViews without runtime to be rejected, got:\n%s", issues)
+	}
+}

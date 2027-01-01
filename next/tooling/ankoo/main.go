@@ -40,6 +40,8 @@ func main() {
 		err = runSim(os.Args[2:])
 	case "validate":
 		err = runValidate(os.Args[2:])
+	case "wasmgen":
+		err = runWasmGen(os.Args[2:])
 	case "keygen":
 		err = runKeygen(os.Args[2:])
 	case "-h", "--help", "help":
@@ -64,6 +66,7 @@ func usage() {
   ankoo frame     <file.ankoo>... [-locale zh] [-click id1,id2]
   ankoo sim       [-examples next/examples] [-locale zh]
   ankoo validate  -dir <module-dir> | <manifest.json>
+  ankoo wasmgen   -view <json|@file> [-invoke <json|@file>] [-imports a,b] [-calls a,b] [-out code.wasm]
   ankoo keygen    -out <prefix>
 
 A module is one file: manifest, code and assets travel together, so a shipped
@@ -131,6 +134,12 @@ func runInspect(args []string) error {
 	}
 	if m.Entry != "" {
 		fmt.Printf("entry:       %s\n", m.Entry)
+	}
+	if m.Runtime != "" {
+		fmt.Printf("runtime:     %s\n", m.Runtime)
+	}
+	if len(m.Dynamic) > 0 {
+		fmt.Printf("dynamic:     %s\n", strings.Join(m.Dynamic, ", "))
 	}
 	fmt.Printf("signature:   %s\n", signedLabel(pkg.Signed()))
 	fmt.Printf("digest:      %s\n", hex.EncodeToString(pkg.Digest[:]))
@@ -238,12 +247,21 @@ func runFrame(args []string) error {
 		if err != nil {
 			return err
 		}
-		modules = append(modules, Module{Manifest: pkg.Manifest, Source: path, Signed: pkg.Signed()})
+		modules = append(modules, Module{
+			Manifest: pkg.Manifest,
+			Source:   path,
+			Signed:   pkg.Signed(),
+			Code:     pkg.Files[pkg.Manifest.Entry],
+		})
 	}
 
 	kernel, err := NewKernel(modules, *locale)
 	if err != nil {
 		return err
+	}
+	host := NewLocalHost()
+	for id, failure := range kernel.LoadRuntimes(host) {
+		fmt.Printf("! %s: %v\n", id, failure)
 	}
 
 	fmt.Print(RenderFrame(kernel.Frame(), *locale))
@@ -276,7 +294,14 @@ func runSim(args []string) error {
 	_ = positional
 
 	packages := map[string]*Package{}
-	for _, id := range []string{"official.shell.base", "official.app.music", "official.ide", "official.agent.team"} {
+	for _, id := range []string{
+		"official.shell.base",
+		"official.app.music",
+		"official.app.notes",
+		"official.ide",
+		"official.agent.team",
+		"dev.capability.probe",
+	} {
 		pkg, err := packageFromDir(filepath.Join(*examples, id))
 		if err != nil {
 			return err
@@ -321,6 +346,36 @@ func runSim(args []string) error {
 	if _, err := app.Click("music.back"); err != nil {
 		return err
 	}
+
+	step("从市场安装便签：第一个用 code.wasm 绘制界面的模组")
+	if err := app.Install(packages["official.app.notes"], TrustCommunity); err != nil {
+		return err
+	}
+	fmt.Println("清单里的 notes.main 只是降级视图，真正的界面由 wasm 返回")
+
+	step("点菜单里的便签")
+	if _, err := app.Click("notes.menuEntry"); err != nil {
+		return err
+	}
+	showFrame()
+
+	step("点“新建便签”：动作送进 code.wasm，模组返回新界面")
+	if _, err := app.Click("notes.add"); err != nil {
+		return err
+	}
+	showFrame()
+
+	step("返回大厅")
+	if _, err := app.Click("notes.back"); err != nil {
+		return err
+	}
+
+	step("装一个越权探针：代码调用没声明的 audit.append 与 net.fetch")
+	if err := app.Install(packages["dev.capability.probe"], TrustCommunity); err != nil {
+		return err
+	}
+	showFrame()
+	fmt.Println("探针的视图照常显示，但两次调用都被拒绝，并留下审计记录")
 
 	step("先装 Agent Team（缺 IDE 服务）")
 	if err := app.Install(packages["official.agent.team"], TrustCommunity); err != nil {
@@ -383,6 +438,68 @@ func packageFromDir(dir string) (*Package, error) {
 		return nil, err
 	}
 	return ParsePackage(data)
+}
+
+// runWasmGen writes a real ABI module from a view tree, so a module author can
+// try the host contract before installing a language SDK.
+func runWasmGen(args []string) error {
+	flags := flag.NewFlagSet("wasmgen", flag.ExitOnError)
+	view := flags.String("view", "", "view JSON, or @file holding it")
+	invoke := flags.String("invoke", "", "view JSON returned after an action, or @file")
+	imports := flags.String("imports", "", "comma separated host imports, for example ankoo_fs_read")
+	calls := flags.String("calls", "", "imports the module calls while rendering")
+	out := flags.String("out", "code.wasm", "output path")
+	flags.Parse(args)
+
+	if strings.TrimSpace(*view) == "" {
+		return fmt.Errorf("wasmgen needs -view <json|@file>")
+	}
+	viewJSON, err := readTextArgument(*view)
+	if err != nil {
+		return err
+	}
+	invokeJSON, err := readTextArgument(*invoke)
+	if err != nil {
+		return err
+	}
+
+	code, err := EmitABIModule(wasmSpec{
+		View:    viewJSON,
+		Invoke:  invokeJSON,
+		Imports: splitList(*imports),
+		Calls:   splitList(*calls),
+	})
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(*out, code, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("wrote %s (%d bytes, host ABI %d)\n", *out, len(code), hostABIVersion)
+	return nil
+}
+
+// readTextArgument accepts either a literal value or @file.
+func readTextArgument(value string) (string, error) {
+	if !strings.HasPrefix(value, "@") {
+		return value, nil
+	}
+	data, err := os.ReadFile(strings.TrimPrefix(value, "@"))
+	if err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+func splitList(value string) []string {
+	var out []string
+	for _, item := range strings.Split(value, ",") {
+		item = strings.TrimSpace(item)
+		if item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func runValidate(args []string) error {

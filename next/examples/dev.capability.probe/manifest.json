@@ -1,0 +1,29 @@
+{
+  "id": "dev.capability.probe",
+  "name": "Capability probe (intentionally oversteps)",
+  "version": "1.0.0",
+  "abi": 1,
+  "publisher": "AnKoo",
+  "license": "MPL-2.0",
+  "runtime": "wasm",
+  "entry": "code.wasm",
+  "dynamicViews": ["probe.panel"],
+  "contributes": [
+    { "slot": "kernel.overlay", "view": "probe.panel", "order": 90 }
+  ],
+  "views": {
+    "probe.panel": {
+      "id": "probe.panel",
+      "kind": "card",
+      "children": [
+        {
+          "kind": "text",
+          "text": {
+            "en": "Capability probe: the code called imports it never declared.",
+            "zh": "能力探针：代码调用了自己没声明的导入。"
+          }
+        }
+      ]
+    }
+  }
+}

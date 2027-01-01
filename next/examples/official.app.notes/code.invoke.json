@@ -1,0 +1,36 @@
+{
+  "id": "notes.main",
+  "kind": "shell",
+  "children": [
+    {
+      "id": "notes.back",
+      "kind": "button",
+      "text": { "en": "Back", "zh": "返回" },
+      "action": { "type": "back" }
+    },
+    {
+      "id": "notes.heading",
+      "kind": "text",
+      "text": { "en": "Notes", "zh": "便签" }
+    },
+    {
+      "id": "notes.item.1",
+      "kind": "card",
+      "children": [
+        {
+          "kind": "text",
+          "text": {
+            "en": "Note 1 - written by the module itself",
+            "zh": "便签 1 —— 由模组自己写入"
+          }
+        }
+      ]
+    },
+    {
+      "id": "notes.add",
+      "kind": "button",
+      "text": { "en": "New note", "zh": "新建便签" },
+      "action": { "type": "invoke", "target": "notes.add" }
+    }
+  ]
+}

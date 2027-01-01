@@ -46,6 +46,8 @@ type App struct {
 	approvals     []ApprovalRequest
 	audit         []AuditEntry
 	approvalSeq   int
+	data          map[string]map[string][]byte
+	seenAudit     map[string]bool
 }
 
 func NewApp(locale string) *App {
@@ -55,6 +57,8 @@ func NewApp(locale string) *App {
 	return &App{
 		locale:    locale,
 		installed: map[string]*InstalledModule{},
+		data:      map[string]map[string][]byte{},
+		seenAudit: map[string]bool{},
 	}
 }
 
@@ -121,11 +125,16 @@ func (a *App) Uninstall(id string) error {
 		return fmt.Errorf("%s is not installed", id)
 	}
 	delete(a.installed, id)
+	delete(a.data, id)
 	a.log("uninstall", id, "", "removed")
 	return a.remount()
 }
 
 // remount rebuilds the kernel from the enabled modules.
+//
+// Code is loaded after the plan is computed, and a module whose code fails to
+// load keeps its declarative views. That ordering is the platform's promise: a
+// broken binary costs its own interface, never the whole system.
 func (a *App) remount() error {
 	ids := make([]string, 0, len(a.installed))
 	for id, module := range a.installed {
@@ -137,11 +146,13 @@ func (a *App) remount() error {
 
 	modules := make([]Module, 0, len(ids))
 	for _, id := range ids {
+		pkg := a.installed[id].Package
 		modules = append(modules, Module{
-			Manifest: a.installed[id].Package.Manifest,
+			Manifest: pkg.Manifest,
 			Source:   string(a.installed[id].Trust),
-			Signed:   a.installed[id].Package.Signed(),
+			Signed:   pkg.Signed(),
 			Official: a.installed[id].Trust == TrustBundled || a.installed[id].Trust == TrustOfficial,
+			Code:     pkg.Files[pkg.Manifest.Entry],
 		})
 	}
 
@@ -149,7 +160,25 @@ func (a *App) remount() error {
 	if err != nil {
 		return err
 	}
+	previous := a.kernel
+	kernel.AdoptUIState(previous)
+	failures := kernel.LoadRuntimes(a)
+	// The old instances must go once the new ones are up: a remount happens on
+	// every install, and leaking a runtime per install is not a slow leak, it is
+	// a per-tap leak.
+	if previous != nil {
+		previous.CloseRuntimes()
+	}
 	a.kernel = kernel
+
+	failed := make([]string, 0, len(failures))
+	for id := range failures {
+		failed = append(failed, id)
+	}
+	sort.Strings(failed)
+	for _, id := range failed {
+		a.log("runtime.failed", id, failures[id].Error(), "degraded to declarative views")
+	}
 	return nil
 }
 
@@ -157,7 +186,17 @@ func (a *App) Frame() *Node {
 	if a.kernel == nil {
 		return fallbackShell()
 	}
-	return a.kernel.Frame()
+	frame := a.kernel.Frame()
+	rejected := a.kernel.TakeRejectedViews()
+	ids := make([]string, 0, len(rejected))
+	for id := range rejected {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		a.RecordAudit(id, "view.rejected", rejected[id], "fell back to the declared view")
+	}
+	return frame
 }
 
 // Click dispatches a tap. Dangerous actions become approvals instead of
@@ -206,6 +245,62 @@ func (a *App) Decide(id string, approve bool) error {
 func (a *App) Approvals() []ApprovalRequest { return a.approvals }
 
 func (a *App) Audit() []AuditEntry { return a.audit }
+
+// The App is the Host for every module runtime. These four services are the
+// only way out of a module's sandbox, and each one is reachable only through an
+// import the manifest declared.
+
+func (a *App) RecordAudit(module, kind, detail, decision string) {
+	// A runtime is rebuilt on every remount and a view is re-requested on every
+	// frame, so an overstepping or broken module would otherwise repeat the same
+	// line forever. One line per module, kind and detail is enough to prove what
+	// happened.
+	if kind == "capability.deny" || kind == "view.rejected" {
+		key := kind + "\x00" + module + "\x00" + detail
+		if a.seenAudit[key] {
+			return
+		}
+		a.seenAudit[key] = true
+	}
+	a.log(kind, module, detail, decision)
+}
+
+func (a *App) RequestApproval(module, action string) (string, error) {
+	if strings.TrimSpace(action) == "" {
+		return "", fmt.Errorf("%s asked for approval without an action", module)
+	}
+	a.approvalSeq++
+	id := fmt.Sprintf("ap-%d", a.approvalSeq)
+	a.approvals = append(a.approvals, ApprovalRequest{
+		ID:          id,
+		Action:      action,
+		RequestedBy: module,
+		State:       "pending",
+	})
+	a.log("approval.request", module, action, "pending "+id)
+	return id, nil
+}
+
+func (a *App) ReadData(module, name string) ([]byte, bool) {
+	value, ok := a.data[module][name]
+	return value, ok
+}
+
+func (a *App) WriteData(module, name string, data []byte) error {
+	if a.data[module] == nil {
+		a.data[module] = map[string][]byte{}
+	}
+	a.data[module][name] = append([]byte(nil), data...)
+	return nil
+}
+
+// Infer has no provider in the reference platform: the model service is
+// installed from the market like everything else.
+func (a *App) Infer(module, prompt string) (string, error) { return "", ErrNoProvider }
+
+// Fetch has no provider either, so a module that asks for the network gets a
+// clear "unavailable" instead of a silent hang.
+func (a *App) Fetch(module, url string) ([]byte, error) { return nil, ErrNoProvider }
 
 func (a *App) Pending() []ResolvedContribution {
 	if a.kernel == nil {

@@ -5,7 +5,6 @@
   "abi": 1,
   "publisher": "AnKoo",
   "license": "MPL-2.0",
-  "entry": "code.wasm",
   "provides": {
     "slots": ["shell.menu", "shell.menu.items", "shell.hall", "shell.settings"],
     "services": ["shell.navigate"]

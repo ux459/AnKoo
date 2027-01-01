@@ -20,6 +20,8 @@ type Manifest struct {
 	Publisher    string           `json:"publisher,omitempty"`
 	License      string           `json:"license"`
 	Entry        string           `json:"entry,omitempty"`
+	Runtime      string           `json:"runtime,omitempty"`
+	Dynamic      []string         `json:"dynamicViews,omitempty"`
 	Provides     Provides         `json:"provides,omitempty"`
 	Requires     []Requirement    `json:"requires,omitempty"`
 	Contributes  []Contribution   `json:"contributes,omitempty"`
@@ -109,6 +111,33 @@ func (m *Manifest) Validate() []string {
 		if err := validateRelativePath(m.Entry); err != nil {
 			add("entry: %v", err)
 		}
+	}
+
+	switch m.Runtime {
+	case "", "none":
+		if len(m.Dynamic) > 0 {
+			add("dynamicViews needs runtime %q", "wasm")
+		}
+	case "wasm":
+		if m.Entry == "" {
+			add("runtime wasm needs an entry")
+		} else if !strings.HasSuffix(m.Entry, ".wasm") {
+			add("runtime wasm needs a .wasm entry, got %q", m.Entry)
+		}
+	default:
+		add("runtime %q is unknown, use %q or %q", m.Runtime, "none", "wasm")
+	}
+	seenDynamic := map[string]bool{}
+	for _, viewID := range m.Dynamic {
+		if !viewPattern.MatchString(viewID) {
+			add("dynamicViews: %q must be an identifier, for example notes.main", viewID)
+			continue
+		}
+		if seenDynamic[viewID] {
+			add("dynamicViews: %q is declared twice", viewID)
+			continue
+		}
+		seenDynamic[viewID] = true
 	}
 
 	seenSlot := map[string]bool{}
@@ -205,6 +234,13 @@ func (m *Manifest) Validate() []string {
 			continue
 		}
 		issues = append(issues, ValidateNode(m.Views[viewID], "views."+viewID)...)
+	}
+	// A dynamic view always keeps a declarative fallback, so a module whose code
+	// fails to load still shows something instead of a blank screen.
+	for _, viewID := range m.Dynamic {
+		if _, ok := m.Views[viewID]; !ok {
+			add("dynamicViews: %q needs a declarative fallback in views", viewID)
+		}
 	}
 	for index, contribution := range m.Contributes {
 		if contribution.View == "" {

@@ -1,0 +1,60 @@
+{
+  "id": "official.app.notes",
+  "name": "Notes",
+  "version": "1.0.0",
+  "abi": 1,
+  "publisher": "AnKoo",
+  "license": "MPL-2.0",
+  "runtime": "wasm",
+  "entry": "code.wasm",
+  "dynamicViews": ["notes.main"],
+  "requires": [
+    { "slot": "shell.menu.items", "reason": "notes opens from the hamburger menu" }
+  ],
+  "provides": { "slots": ["notes.list"] },
+  "contributes": [
+    {
+      "slot": "shell.menu.items",
+      "view": "notes.menuEntry",
+      "order": 30,
+      "label": { "en": "Notes", "zh": "便签" }
+    },
+    { "slot": "shell.hall", "view": "notes.hallCard", "order": 20 }
+  ],
+  "capabilities": ["fs.read", "fs.write"],
+  "views": {
+    "notes.menuEntry": {
+      "id": "notes.menuEntry",
+      "kind": "button",
+      "text": { "en": "Notes", "zh": "便签" },
+      "action": { "type": "navigate", "target": "notes.main" }
+    },
+    "notes.hallCard": {
+      "id": "notes.hallCard",
+      "kind": "card",
+      "children": [
+        { "kind": "text", "text": { "en": "Notes", "zh": "便签" } }
+      ]
+    },
+    "notes.main": {
+      "id": "notes.main",
+      "kind": "shell",
+      "children": [
+        {
+          "id": "notes.fallbackBack",
+          "kind": "button",
+          "text": { "en": "Back", "zh": "返回" },
+          "action": { "type": "back" }
+        },
+        {
+          "id": "notes.fallback",
+          "kind": "text",
+          "text": {
+            "en": "Notes could not be drawn from code, this is the declared fallback.",
+            "zh": "便签界面无法由代码绘制，这是清单里的降级视图。"
+          }
+        }
+      ]
+    }
+  }
+}

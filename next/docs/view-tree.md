@@ -2,6 +2,8 @@
 
 宿主只认一种输入：视图树（view tree）。模组不碰 DOM、不碰原生控件、不碰像素，只描述一棵树；内核负责把它画出来。这就是同一份 `.ankoo` 能在所有平台长得一样的原因。
 
+同一棵树有两个来源：清单里的 `views`（声明式），或模组代码通过 `ankoo_view` 返回（见 [wasm-abi.md](wasm-abi.md)）。内核按同样的规则校验、展开、渲染，两者没有区别。
+
 参考实现：`next/tooling/ankoo/kernel.go` 与 `view.go`；用 `ankoo frame` 可以直接看到任何一组模组最终渲染出的树。
 
 ## 1. 节点

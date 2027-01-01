@@ -7,11 +7,15 @@ import (
 )
 
 // Module is one mountable unit: a manifest plus where it came from.
+//
+// Code is the bytes of the declared entry, empty for a module that only
+// contributes declarative views.
 type Module struct {
 	Manifest *Manifest
 	Source   string
 	Signed   bool
 	Official bool
+	Code     []byte
 }
 
 // ResolvedContribution is a contribution together with the module that owns it.

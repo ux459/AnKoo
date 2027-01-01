@@ -37,6 +37,8 @@ signature  4 + S    Ed25519 签名，上限 1 KiB；长度 0 表示未签名
 | `publisher` | 否 | 发布者 |
 | `license` | 是 | SPDX 标识，例如 `MPL-2.0`；市场必须展示 |
 | `entry` | 否 | payload 内的入口代码路径，例如 `code.wasm` |
+| `runtime` | 否 | 入口的引擎，`none`（默认）或 `wasm`；只有 `wasm` 才会执行 `entry` |
+| `dynamicViews` | 否 | 由代码绘制、清单只提供降级版的视图 id 列表，需要 `runtime: wasm` |
 | `provides.slots` | 否 | 本模组创建的界面区域 |
 | `provides.services` | 否 | 本模组导出的能力，供其他模组调用 |
 | `requires` | 否 | 装载前必须存在的槽或服务（`slot` / `service` 二选一） |
@@ -160,9 +162,20 @@ pending (waiting for a provider):
 shell: no module claims kernel.root, the built-in fallback shell renders
 ```
 
-## 9. v0 尚未实现
+## 9. 代码与视图的关系
 
-- WASM 装载器与宿主 ABI（`entry` 目前只是被校验存在，尚未执行；视图暂由清单声明，协议见 [view-tree.md](view-tree.md)）；
+`runtime` 未声明时，`entry` 只是随包文件，不会被装入任何引擎；纯声明式模组（`official.shell.base` 等）不声明 `entry`。
+
+`runtime: "wasm"` 时，内核装载 `entry` 指向的模块，并按 [wasm-abi.md](wasm-abi.md) 调用它。视图来源的优先级：
+
+1. 视图 id 出现在 `dynamicViews` 里，且代码返回了有效视图 → 用代码的；
+2. 否则用 `views` 里声明的降级视图；
+3. 都没有 → 该区域显示 `missing view` 文本，不影响其他模组。
+
+降级视图不是"错误路径"：模组可以按自身状态返回空（长度 0），让内核回落到清单版本；代码装载失败时同样回落到清单版本，并写一条 `runtime.failed` 审计，界面继续可用。
+
+## 10. v0 尚未实现
+
 - 差量渲染、虚拟列表、手势与动画描述；
 - 市场服务与密钥信任列表；
 - 内置模组清单（`bundled` 通道的打包与签名流水线）。
