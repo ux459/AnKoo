@@ -8,6 +8,7 @@ import (
 
 // ApprovalRequest is what a module gets instead of running a dangerous action.
 type ApprovalRequest struct {
+	ID          string
 	Action      string
 	RequestedBy string
 	State       string
@@ -274,6 +275,14 @@ func (k *Kernel) Pending() []ResolvedContribution { return k.resolution.Pending 
 
 // Approvals lists every action that asked for a human.
 func (k *Kernel) Approvals() []ApprovalRequest { return k.approvals }
+
+// TakeApprovals hands queued requests to the platform layer and clears them,
+// so an approval survives even when the kernel is rebuilt.
+func (k *Kernel) TakeApprovals() []ApprovalRequest {
+	queued := k.approvals
+	k.approvals = nil
+	return queued
+}
 
 // Invocations lists kernel services the user called.
 func (k *Kernel) Invocations() []string { return k.invocations }

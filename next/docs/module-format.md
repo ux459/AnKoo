@@ -109,6 +109,8 @@ downloaded → verified → authorised → pending → mounted → running
 - `disabled`：用户停用，贡献整体隐藏，用户数据不动；
 - `unmounted`：卸载后贡献退回 `pending` 或彻底移除，取决于该槽是否仍存在。
 
+安装、停用、卸载与审批裁决的平台行为见 [market.md](market.md)。
+
 ## 8. 参考实现用法
 
 ```sh

@@ -36,6 +36,8 @@ func main() {
 		err = runPlan(os.Args[2:])
 	case "frame":
 		err = runFrame(os.Args[2:])
+	case "sim":
+		err = runSim(os.Args[2:])
 	case "validate":
 		err = runValidate(os.Args[2:])
 	case "keygen":
@@ -60,6 +62,7 @@ func usage() {
   ankoo verify    -pub public.pem <file.ankoo>
   ankoo plan      <file.ankoo>...
   ankoo frame     <file.ankoo>... [-locale zh] [-click id1,id2]
+  ankoo sim       [-examples next/examples] [-locale zh]
   ankoo validate  -dir <module-dir> | <manifest.json>
   ankoo keygen    -out <prefix>
 
@@ -259,6 +262,127 @@ func runFrame(args []string) error {
 	fmt.Println()
 	fmt.Print(kernel.Status())
 	return nil
+}
+
+// runSim plays a full user journey through the platform: install, tap, approve,
+// disable, uninstall. It is the closest thing to running the real client
+// without a renderer.
+func runSim(args []string) error {
+	flagArgs, positional := splitFlags(args)
+	flags := flag.NewFlagSet("sim", flag.ExitOnError)
+	examples := flags.String("examples", "next/examples", "directory holding the example modules")
+	locale := flags.String("locale", "zh", "interface language")
+	flags.Parse(flagArgs)
+	_ = positional
+
+	packages := map[string]*Package{}
+	for _, id := range []string{"official.shell.base", "official.app.music", "official.ide", "official.agent.team"} {
+		pkg, err := packageFromDir(filepath.Join(*examples, id))
+		if err != nil {
+			return err
+		}
+		packages[id] = pkg
+	}
+
+	app := NewApp(*locale)
+	app.AllowUnsigned(true)
+
+	step := func(note string) { fmt.Printf("\n── %s\n", note) }
+	showFrame := func() { fmt.Print(RenderFrame(app.Frame(), *locale)) }
+
+	step("首次启动：没有任何模组")
+	showFrame()
+
+	step("安装内置外壳（bundled）")
+	if err := app.Install(packages["official.shell.base"], TrustBundled); err != nil {
+		return err
+	}
+	showFrame()
+
+	step("从市场安装音乐（community）")
+	if err := app.Install(packages["official.app.music"], TrustCommunity); err != nil {
+		return err
+	}
+	fmt.Println("菜单仍是收起的，音乐只是挂在 shell.menu.items 上")
+
+	step("点左上角三横线")
+	if _, err := app.Click("base.hamburger"); err != nil {
+		return err
+	}
+	showFrame()
+
+	step("点菜单里的音乐")
+	if _, err := app.Click("music.menuEntry"); err != nil {
+		return err
+	}
+	showFrame()
+
+	step("返回大厅")
+	if _, err := app.Click("music.back"); err != nil {
+		return err
+	}
+
+	step("先装 Agent Team（缺 IDE 服务）")
+	if err := app.Install(packages["official.agent.team"], TrustCommunity); err != nil {
+		return err
+	}
+	fmt.Print(app.Report())
+
+	step("再装 IDE：Agent Team 的需求被满足，自动挂载")
+	if err := app.Install(packages["official.ide"], TrustBundled); err != nil {
+		return err
+	}
+	showFrame()
+
+	step("Agent 想跑测试：只能申请审批")
+	if _, err := app.Click("team.run"); err != nil {
+		return err
+	}
+	fmt.Print(app.Report())
+	if err := app.Decide("ap-1", true); err != nil {
+		return err
+	}
+	fmt.Println("审批通过：ap-1 approved")
+
+	step("停用外壳：降级外壳接管，音乐条目转入 pending")
+	if err := app.Disable("official.shell.base"); err != nil {
+		return err
+	}
+	showFrame()
+	fmt.Print(app.Report())
+
+	step("重新启用外壳：界面原样回来")
+	if err := app.Enable("official.shell.base"); err != nil {
+		return err
+	}
+	fmt.Print(app.Report())
+
+	step("卸载音乐")
+	if err := app.Uninstall("official.app.music"); err != nil {
+		return err
+	}
+	if _, err := app.Click("base.hamburger"); err != nil {
+		return err
+	}
+	showFrame()
+
+	step("审计日志（只追加，不可编辑）")
+	fmt.Print(app.AuditReport())
+	return nil
+}
+
+// packageFromDir builds a real .ankoo in memory and parses it back, so the
+// simulation exercises the same container code the client uses.
+func packageFromDir(dir string) (*Package, error) {
+	manifest, payload, err := readModuleDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	data, err := BuildPackage(manifest, payload, nil)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePackage(data)
 }
 
 func runValidate(args []string) error {
